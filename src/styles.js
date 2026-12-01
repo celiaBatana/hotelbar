@@ -28,6 +28,7 @@ const CSS = `
 .sm-btn:hover{background:#2d2d45}
       
 .only-m{display:none!important}
+.topbar-m{display:none}
 .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(1200px 600px at 20% -10%,#241f5c55,transparent),radial-gradient(900px 500px at 100% 110%,#4c1d9533,transparent),#0f0f17}
 .lbl{font-size:11px;color:#475569;display:block;margin-bottom:6px;font-weight:700;letter-spacing:.8px}
 .role-pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:10px;font-weight:800;letter-spacing:.6px}
@@ -43,6 +44,9 @@ const CSS = `
   .kpi-grid{grid-template-columns:repeat(2,1fr)!important;gap:12px!important}
   .two-col{grid-template-columns:1fr!important}
   .three-col{grid-template-columns:1fr!important}
+  .topbar-m{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 18px}
+  .nav-badge{position:absolute;top:2px;right:2px;margin:0!important;padding:0 6px!important;font-size:10px!important}
+  .sidebar{align-items:stretch!important}
   .toast{left:12px;right:12px;bottom:84px;max-width:none}
   .card.modal-card{padding:22px!important}
 }

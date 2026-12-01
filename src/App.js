@@ -401,8 +401,8 @@ function Main({ me }) {
           {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(isAdmin?[["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
             <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>setView(v)}>
               <span className="sb-ic" style={{fontSize:16}}>{ic}</span>{lb}
-              {v==="stock"&&isAdmin&&lowStock.length>0&&<span style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
-              {v==="tableau"&&Object.values(tableEdits).some(e=>(parseInt(e.sell)||0)>0||(parseInt(e.restock)||0)>0)&&<span style={{marginLeft:"auto",background:"#818cf8",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>●</span>}
+              {v==="stock"&&isAdmin&&lowStock.length>0&&<span className="nav-badge" style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
+              {v==="tableau"&&Object.values(tableEdits).some(e=>(parseInt(e.sell)||0)>0||(parseInt(e.restock)||0)>0)&&<span className="nav-badge" style={{marginLeft:"auto",background:"#818cf8",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>●</span>}
             </button>
           ))}
           {isAdmin&&<>
@@ -425,6 +425,14 @@ function Main({ me }) {
         </aside>
 
         <main className="main-area" style={{flex:1,padding:"32px 36px",overflowY:"auto",minWidth:0}}>
+          <div className="topbar-m">
+            <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
+              <div style={{width:28,height:28,borderRadius:9,background:"#1e1e35",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:12,color:"#818cf8",flexShrink:0}}>{(me.name||me.email||"?").charAt(0).toUpperCase()}</div>
+              <span style={{fontSize:13,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{me.name||me.email}</span>
+              <span className="role-pill" style={{background:isAdmin?"rgba(129,140,248,.15)":"rgba(251,191,36,.15)",color:isAdmin?"#818cf8":"#fbbf24"}}>{isAdmin?"ADMIN":"VENDEUR"}</span>
+            </div>
+            <button className="btn" onClick={logout} style={{background:"#1e1e35",color:"#f87171",border:"1px solid #2d2d45",padding:"7px 12px",fontSize:12,flexShrink:0}}>↩ Déconnexion</button>
+          </div>
 
           {/* ══ DASHBOARD ══ */}
           {view==="dashboard"&&(
