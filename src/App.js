@@ -299,7 +299,7 @@ function Main({ me }) {
   };
 
   const handleTableValidate = async () => {
-    const hasChanges=Object.values(tableEdits).some(e=>(parseInt(e.sell)||0)>0||(isAdmin&&(parseInt(e.restock)||0)>0));
+    const hasChanges=Object.values(tableEdits).some(e=>(parseInt(e.sell)||0)>0||(isAdmin&&(parseInt(e.restock)||0)>0)||(isAdmin&&e.buy!==undefined&&e.buy!==""));
     if (!hasChanges) { toast$("Aucune modification à enregistrer","err"); return; }
     setTableSaving(true);
     const latest=await dbGet("products")||products;
@@ -307,21 +307,26 @@ function Main({ me }) {
     const latestReappros=await dbGet("reappros")||[];
     const newSales=[];
     const newReappros=[];
+    const buyChanges=[];
     const useDate = tableDate ? new Date(tableDate).toISOString() : new Date().toISOString();
     const updatedProds=latest.map(p=>{
       const edits=tableEdits[p.id]||{};
       const sellQ=parseInt(edits.sell)||0;
       const restQ=isAdmin?(parseInt(edits.restock)||0):0;
+      const newBuy=isAdmin&&edits.buy!==undefined&&edits.buy!==""&&parseFloat(edits.buy)>=0?parseFloat(edits.buy):null;
+      const buyP=newBuy!=null?newBuy:p.buyPrice;
       if (sellQ>p.stock) return p;
       if (sellQ>0) newSales.push({id:Date.now()+p.id,productId:p.id,productName:p.name,qty:sellQ,
         amount:(parseFloat(edits.promo)>0?parseFloat(edits.promo):p.price)*sellQ,
         promo:parseFloat(edits.promo)>0?parseFloat(edits.promo):null,
         date:useDate,by:me.name||me.email});
-      if (restQ>0) newReappros.push({id:Date.now()+p.id+1,productId:p.id,productName:p.name,qty:restQ,cost:parseFloat(edits.cost)>=0&&edits.cost!==""&&edits.cost!=null?parseFloat(edits.cost):(p.buyPrice>0?restQ*p.buyPrice:null),date:useDate,by:me.name||me.email});
-      return {...p,stock:p.stock-sellQ+restQ,sold:p.sold+sellQ};
+      if (restQ>0) newReappros.push({id:Date.now()+p.id+1,productId:p.id,productName:p.name,qty:restQ,cost:parseFloat(edits.cost)>=0&&edits.cost!==""&&edits.cost!=null?parseFloat(edits.cost):(buyP>0?restQ*buyP:null),date:useDate,by:me.name||me.email});
+      if (newBuy!=null&&newBuy!==(p.buyPrice||0)) buyChanges.push(`${p.name} : ${p.buyPrice||0} → ${newBuy}`);
+      return {...p,stock:p.stock-sellQ+restQ,sold:p.sold+sellQ,...(newBuy!=null?{buyPrice:newBuy}:{})};
     });
     await Promise.all([saveP(updatedProds),saveS([...latestSales,...newSales]),...(newReappros.length?[dbSet("reappros",[...latestReappros,...newReappros])]:[])]);
     if (isAdmin&&(newSales.length||newReappros.length)) logAction("Tableau validé",`${newSales.length} vente(s), ${newReappros.length} réappro(s) — ${tableDate||"aujourd'hui"}`);
+    if (buyChanges.length) logAction("Prix d'achat modifié",buyChanges.join(", "));
     setTableEdits({}); setTableSaving(false);
     toast$(`✓ ${newSales.length} vente(s) et ${newReappros.length} réappro(s) — ${tableDate?new Date(tableDate).toLocaleDateString("fr-FR"):"aujourd'hui"}`);
   };
@@ -686,10 +691,10 @@ function Main({ me }) {
                 </div>
               </div>
               <div className="card tbl-wrap" style={{overflow:"auto",maxHeight:"calc(100vh - 170px)"}}>
-                <table style={{width:"100%",borderCollapse:"collapse",minWidth:960}}>
+                <table style={{width:"100%",borderCollapse:"collapse",minWidth:1060}}>
                   <thead>
                     <tr style={{borderBottom:"2px solid #1e1e35",background:"#0f0f1a"}}>
-                      {["Article","Catégorie","Prix / u","Stock","Min","Ventes","Prix promo",...(isAdmin?["Réappro","Coût réappro"]:[]),"Nouveau stock"].map(h=>(
+                      {["Article","Catégorie","Prix / u","Stock","Min","Ventes","Prix promo",...(isAdmin?["Prix d'achat","Réappro","Coût réappro"]:[]),"Nouveau stock"].map(h=>(
                         <th key={h} style={{padding:"13px 14px",textAlign:"left",fontSize:11,color:h==="Prix promo"?"#f59e0b":"#475569",fontWeight:700,letterSpacing:.6,whiteSpace:"nowrap"}}>{h.toUpperCase()}</th>
                       ))}
                     </tr>
@@ -748,6 +753,11 @@ function Main({ me }) {
                             </div>
                             {isPromo&&<div style={{fontSize:10,color:"#f59e0b",marginTop:3}}>−{Math.round((1-promoVal/p.price)*100)}%</div>}
                           </td>
+                          {isAdmin&&<td style={{padding:"8px 14px"}}>
+                            <input className="tbl-in no-arrows" type="number" min="0" value={edits.buy??""} placeholder={p.buyPrice>0?String(p.buyPrice):"—"}
+                              style={{width:84,borderColor:edits.buy!==undefined&&edits.buy!==""?"#fb923c":"#2d2d45",color:"#fb923c",fontWeight:edits.buy!==undefined&&edits.buy!==""?700:400}}
+                              onChange={ev=>setE("buy",ev.target.value)}/>
+                          </td>}
                           {/* Réappro */}
                           {isAdmin&&<td style={{padding:"8px 14px"}}>
                             <div style={{display:"flex",alignItems:"center",gap:4}}>
@@ -760,9 +770,9 @@ function Main({ me }) {
                             </div>
                           </td>}
                           {isAdmin&&<td style={{padding:"8px 14px"}}>
-                            <input className="tbl-in no-arrows" type="number" min="0" value={edits.cost||""} disabled={restQ<=0}
-                              placeholder={restQ>0&&p.buyPrice>0?String(restQ*p.buyPrice):"—"}
-                              style={{width:84,color:"#fb923c",opacity:restQ>0?1:.35}} onChange={ev=>setE("cost",ev.target.value)}/>
+                            <input className="tbl-in no-arrows" type="number" min="0" value={edits.cost||""}
+                              placeholder={restQ>0&&(parseFloat(edits.buy)>=0&&edits.buy!==""&&edits.buy!==undefined?parseFloat(edits.buy):p.buyPrice)>0?String(restQ*(edits.buy!==""&&edits.buy!==undefined&&parseFloat(edits.buy)>=0?parseFloat(edits.buy):p.buyPrice)):"—"}
+                              style={{width:84,color:"#fb923c"}} onChange={ev=>setE("cost",ev.target.value)}/>
                           </td>}
                           {/* Nouveau stock */}
                           <td style={{padding:"11px 14px"}}>
