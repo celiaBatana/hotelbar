@@ -29,26 +29,25 @@ const CSS = `
       
 .only-m{display:none!important}
 .topbar-m{display:none}
+.drawer-bg{display:none}
 .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(1200px 600px at 20% -10%,#241f5c55,transparent),radial-gradient(900px 500px at 100% 110%,#4c1d9533,transparent),#0f0f17}
 .lbl{font-size:11px;color:#475569;display:block;margin-bottom:6px;font-weight:700;letter-spacing:.8px}
 .role-pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:10px;font-weight:800;letter-spacing:.6px}
 .sb-user{padding:10px 8px;border-top:1px solid #1e1e35}
 @media(max-width:860px){
   .app-shell{flex-direction:column}
-  .sidebar{position:fixed!important;top:auto!important;bottom:0;left:0;right:0;width:100%!important;height:auto!important;flex-direction:row!important;align-items:center;padding:6px 8px!important;z-index:60;border-right:none!important;border-top:1px solid #1e1e35;overflow-x:auto;gap:2px!important}
-  .sidebar .sb-hide-m{display:none!important}
-  .sidebar .only-m{display:flex!important}
-  .sb-btn{flex-direction:column;gap:2px;font-size:10px;padding:7px 10px;width:auto;text-align:center;white-space:nowrap;flex-shrink:0}
-  .sb-btn .sb-ic{font-size:18px!important}
-  .main-area{padding:18px 14px 96px!important}
+  .sidebar{position:fixed!important;top:0!important;bottom:0;left:0;height:100dvh!important;width:272px!important;max-width:84vw;transform:translateX(-105%);transition:transform .25s ease;z-index:80;overflow-y:auto;box-shadow:none}
+  .sidebar.open{transform:translateX(0);box-shadow:0 0 60px rgba(0,0,0,.7)}
+  .drawer-bg{display:block;position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(3px);z-index:70}
+  .sb-btn{padding:13px 16px;font-size:15px}
+  .main-area{padding:18px 14px 40px!important}
   .kpi-grid{grid-template-columns:repeat(2,1fr)!important;gap:12px!important}
   .two-col{grid-template-columns:1fr!important}
   .three-col{grid-template-columns:1fr!important}
   .topbar-m{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 18px}
-  .nav-badge{position:absolute;top:2px;right:2px;margin:0!important;padding:0 6px!important;font-size:10px!important}
-  .sidebar{align-items:stretch!important}
-  .toast{left:12px;right:12px;bottom:84px;max-width:none}
+  .toast{left:12px;right:12px;bottom:20px;max-width:none}
   .card.modal-card{padding:22px!important}
+}
 }
 
 /* ── Raffinements visuels ── */
@@ -72,6 +71,5 @@ button:focus-visible,.input:focus-visible,.tbl-in:focus-visible{outline:2px soli
 .modal-bg{background:rgba(5,5,12,.72)}
 .modal-bg>.card{box-shadow:0 30px 80px -20px rgba(0,0,0,.9),0 0 0 1px rgba(129,140,248,.12)}
 .main-area h1{background:linear-gradient(90deg,#fff,#a5b4fc);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
-@media(max-width:860px){.sb-btn.active::before{left:50%;right:auto;top:auto;bottom:-6px;height:3px;width:20px;transform:translateX(-50%)}}
 `;
 export default CSS;

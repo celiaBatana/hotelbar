@@ -26,6 +26,7 @@ const today  = () => new Date().toDateString();
 function Main({ me }) {
   const isAdmin = me.role === "admin";
   const [usersModal, setUsersModal] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [products,   setProducts]   = useState(INITIAL_PRODUCTS);
   const [categories, setCategories] = useState(INITIAL_CATEGORIES);
   const [sales,      setSales]      = useState([]);
@@ -396,15 +397,16 @@ function Main({ me }) {
 
       {toast&&<div className="toast" style={{background:toast.type==="err"?"#ef4444":toast.type==="warn"?"#f59e0b":"#22c55e",color:"#fff"}}><span>{toast.type==="err"?"✕":toast.type==="warn"?"⚠":"✓"}</span>{toast.msg}{toast.undo&&<button className="btn" onClick={()=>{toast.undo();setToast(null);}} style={{marginLeft:8,background:"rgba(0,0,0,.28)",color:"#fff",padding:"5px 12px",fontSize:12}}>↶ Annuler</button>}</div>}
 
+      {menuOpen&&<div className="drawer-bg" onClick={()=>setMenuOpen(false)}/>}
       <div className="app-shell" style={{display:"flex",minHeight:"100vh"}}>
         {/* ── Sidebar ── */}
-        <aside className="sidebar" style={{width:224,background:"#0d0d1a",borderRight:"1px solid #1e1e35",padding:"24px 12px",display:"flex",flexDirection:"column",gap:4,position:"sticky",top:0,height:"100vh",flexShrink:0}}>
+        <aside className={"sidebar"+(menuOpen?" open":"")} style={{width:224,background:"#0d0d1a",borderRight:"1px solid #1e1e35",padding:"24px 12px",display:"flex",flexDirection:"column",gap:4,position:"sticky",top:0,height:"100vh",flexShrink:0}}>
           <div className="sb-hide-m" style={{display:"flex",alignItems:"center",gap:12,padding:"4px 8px 24px"}}>
             <div style={{width:38,height:38,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>🏨</div>
             <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:10,color:"#334155",letterSpacing:1}}>PRO</div></div>
           </div>
           {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(isAdmin?[["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
-            <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>setView(v)}>
+            <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>{setView(v);setMenuOpen(false);}}>
               <span className="sb-ic" style={{fontSize:16}}>{ic}</span>{lb}
               {v==="stock"&&isAdmin&&lowStock.length>0&&<span className="nav-badge" style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
               {v==="tableau"&&Object.values(tableEdits).some(e=>(parseInt(e.sell)||0)>0||(parseInt(e.restock)||0)>0)&&<span className="nav-badge" style={{marginLeft:"auto",background:"#818cf8",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>●</span>}
@@ -412,8 +414,8 @@ function Main({ me }) {
           ))}
           {isAdmin&&<>
             <div className="sb-hide-m" style={{height:1,background:"#1e1e35",margin:"12px 8px"}}/>
-            <button className="sb-btn" onClick={()=>setCatModal(true)}><span className="sb-ic" style={{fontSize:16}}>🏷️</span>Catégories</button>
-            <button className="sb-btn" onClick={()=>setUsersModal(true)}><span className="sb-ic" style={{fontSize:16}}>👥</span>Équipe</button>
+            <button className="sb-btn" onClick={()=>{setCatModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>🏷️</span>Catégories</button>
+            <button className="sb-btn" onClick={()=>{setUsersModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>👥</span>Équipe</button>
           </>}
           <div className="sb-hide-m" style={{flex:1}}/>
           <div className="sb-user sb-hide-m">
@@ -432,11 +434,11 @@ function Main({ me }) {
         <main className="main-area" style={{flex:1,padding:"32px 36px",overflowY:"auto",minWidth:0}}>
           <div className="topbar-m">
             <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
+              <button className="btn" onClick={()=>setMenuOpen(true)} aria-label="Menu" style={{background:"#1e1e35",color:"#e2e8f0",border:"1px solid #2d2d45",width:40,height:38,fontSize:20,padding:0,flexShrink:0}}>☰</button>
               <div style={{width:28,height:28,borderRadius:9,background:"#1e1e35",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:12,color:"#818cf8",flexShrink:0}}>{(me.name||me.email||"?").charAt(0).toUpperCase()}</div>
               <span style={{fontSize:13,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{me.name||me.email}</span>
-              <span className="role-pill" style={{background:isAdmin?"rgba(129,140,248,.15)":"rgba(251,191,36,.15)",color:isAdmin?"#818cf8":"#fbbf24"}}>{isAdmin?"ADMIN":"VENDEUR"}</span>
-            </div>
-            <button className="btn" onClick={logout} style={{background:"#1e1e35",color:"#f87171",border:"1px solid #2d2d45",padding:"7px 12px",fontSize:12,flexShrink:0}}>↩ Déconnexion</button>
+              </div>
+            <button className="btn" onClick={logout} style={{background:"#1e1e35",color:"#f87171",border:"1px solid #2d2d45",padding:"8px 12px",fontSize:12,flexShrink:0}}>↩ Déconnexion</button>
           </div>
 
           {/* ══ DASHBOARD ══ */}
