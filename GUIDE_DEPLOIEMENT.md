@@ -63,7 +63,7 @@ git push -u origin main
 
 ## ✅ Étape 5 — Comptes & sécurité Firebase (important !)
 
-L'app a maintenant une connexion avec deux rôles : **Admin** (tout) et **Vendeur** (ventes uniquement).
+L'app a maintenant une connexion avec trois rôles : **Admin** (tout), **Réception** (ventes + chambres/réservations) et **Vendeur** (ventes uniquement).
 
 1. Console Firebase → **Authentication** → **Get started** → onglet **Sign-in method** → active **Email/Password**.
 2. Console Firebase → **Firestore Database** → onglet **Rules** → **ne remplace pas tout** : la base est partagée avec d'autres projets. Remplace uniquement la ligne `match /hotelbar/{id} { allow read, write: if true; }` par le bloc « HôtelBar » du fichier `firestore.rules` (ou colle tout ce fichier, il contient déjà les autres projets).

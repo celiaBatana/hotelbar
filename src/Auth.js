@@ -23,6 +23,12 @@ const authError = (e) => {
 };
 export { authError };
 
+export const roleMeta = (role) => role === "admin"
+  ? { label: "ADMIN", bg: "rgba(129,140,248,.15)", fg: "#818cf8" }
+  : role === "reception"
+    ? { label: "RÉCEPTION", bg: "rgba(74,222,128,.13)", fg: "#4ade80" }
+    : { label: "VENDEUR", bg: "rgba(251,191,36,.15)", fg: "#fbbf24" };
+
 const Logo = () => (
   <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:26}}>
     <div style={{width:46,height:46,borderRadius:14,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,boxShadow:"0 6px 24px rgba(99,102,241,.35)"}}>🏨</div>
@@ -134,11 +140,10 @@ export function UsersModal({ me, onClose, toast }) {
     catch (e) { toast(authError(e), "err"); }
   };
 
-  const toggleRole = async (u) => {
-    if (u.uid === me.uid) return toast("Tu ne peux pas changer ton propre rôle", "err");
-    const role = u.role === "admin" ? "seller" : "admin";
-    if (!window.confirm(`Passer ${u.name||u.email} en ${role==="admin"?"administrateur":"vendeur"} ?`)) return;
-    try { const { uid, ...rest } = u; await setUserRole(uid, { ...rest, role }); refresh(); }
+  const changeRole = async (u, role) => {
+    if (u.uid === me.uid || role === u.role) return;
+    if (!window.confirm(`Changer le rôle de ${u.name||u.email} ?`)) { refresh(); return; }
+    try { const { uid, ...rest } = u; await setUserRole(uid, { ...rest, role }); toast("Rôle modifié"); refresh(); }
     catch (e) { toast(authError(e), "err"); }
   };
 
@@ -152,7 +157,7 @@ export function UsersModal({ me, onClose, toast }) {
       <div className="card m-in modal-card" style={{padding:32,width:540,maxWidth:"100%",maxHeight:"88vh",overflowY:"auto"}} onClick={e=>e.stopPropagation()}>
         <h2 style={{fontWeight:800,fontSize:20,marginBottom:6}}>👥 Équipe & accès</h2>
         <p style={{color:"#475569",fontSize:13,marginBottom:22}}>
-          <b style={{color:"#fbbf24"}}>Vendeur</b> : peut seulement enregistrer des ventes. <b style={{color:"#818cf8"}}>Admin</b> : accès complet.
+          <b style={{color:"#fbbf24"}}>Vendeur</b> : ventes uniquement. <b style={{color:"#4ade80"}}>Réception</b> : ventes + chambres et réservations. <b style={{color:"#818cf8"}}>Admin</b> : accès complet.
         </p>
 
         <div style={{display:"grid",gap:8,marginBottom:26}}>
@@ -163,9 +168,11 @@ export function UsersModal({ me, onClose, toast }) {
                 <div style={{fontWeight:700,fontSize:14}}>{u.name||"—"} {u.uid===me.uid&&<span style={{color:"#475569",fontWeight:400,fontSize:12}}>(toi)</span>}</div>
                 <div style={{fontSize:12,color:"#475569",wordBreak:"break-all"}}>{u.email}</div>
               </div>
-              <span className="role-pill" style={{background:u.role==="admin"?"rgba(129,140,248,.15)":"rgba(251,191,36,.15)",color:u.role==="admin"?"#818cf8":"#fbbf24"}}>{u.role==="admin"?"ADMIN":"VENDEUR"}</span>
+              {u.uid===me.uid
+                ?<span className="role-pill" style={{background:roleMeta(u.role).bg,color:roleMeta(u.role).fg}}>{roleMeta(u.role).label}</span>
+                :<select className="input" value={u.role||"seller"} onChange={e=>changeRole(u,e.target.value)} style={{width:"auto",padding:"6px 8px",fontSize:12}}>
+                  <option value="seller">Vendeur</option><option value="reception">Réception</option><option value="admin">Admin</option></select>}
               {u.uid!==me.uid&&<>
-                <button className="icon-btn" title="Changer le rôle" onClick={()=>toggleRole(u)}>🔁</button>
                 <button className="icon-btn" title="Envoyer un lien de nouveau mot de passe" onClick={()=>reset(u)}>🔑</button>
                 <button className="icon-btn" style={{color:"#ef4444"}} title="Retirer l'accès" onClick={()=>del(u)}>🗑</button>
               </>}
@@ -182,6 +189,7 @@ export function UsersModal({ me, onClose, toast }) {
             <div><label className="lbl">RÔLE</label>
               <select className="input" value={f.role} onChange={e=>setF(x=>({...x,role:e.target.value}))}>
                 <option value="seller">Vendeur — ventes uniquement</option>
+                <option value="reception">Réception — ventes + réservations de chambres</option>
                 <option value="admin">Admin — accès complet</option>
               </select></div>
           </div>

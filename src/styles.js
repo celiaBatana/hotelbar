@@ -71,5 +71,6 @@ button:focus-visible,.input:focus-visible,.tbl-in:focus-visible{outline:2px soli
 .modal-bg{background:rgba(5,5,12,.72)}
 .modal-bg>.card{box-shadow:0 30px 80px -20px rgba(0,0,0,.9),0 0 0 1px rgba(129,140,248,.12)}
 .main-area h1{background:linear-gradient(90deg,#fff,#a5b4fc);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.pl-cell:hover{background:rgba(129,140,248,.1)!important}
 `;
 export default CSS;

@@ -166,9 +166,15 @@ service cloud.firestore {
     function hbProfile() { return signedIn() && exists(/databases/$(database)/documents/hotelbar_users/$(request.auth.uid)); }
     function hbAdmin()   { return hbProfile() && get(/databases/$(database)/documents/hotelbar_users/$(request.auth.uid)).data.role == 'admin'; }
 
+    function hbRole() { return get(/databases/$(database)/documents/hotelbar_users/$(request.auth.uid)).data.role; }
+
+    // Données du bar : lecture pour tout compte HôtelBar.
+    // Écriture : admin = tout ; vendeur/réception = ventes + stocks (via vente) ; réception = + réservations.
     match /hotelbar/{docId} {
       allow read: if hbProfile();
-      allow write: if hbAdmin() || (hbProfile() && docId in ['products', 'sales']);
+      allow write: if hbAdmin()
+        || (hbProfile() && docId in ['products', 'sales'])
+        || (hbProfile() && hbRole() == 'reception' && docId == 'bookings');
     }
     match /hotelbar_users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || hbAdmin());

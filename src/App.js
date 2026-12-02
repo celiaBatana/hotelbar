@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { dbGet, dbSet, dbListen, watchAuth, getProfile, logout, waitPending } from "./firebase";
 import CSS from "./styles";
-import { LoginScreen, UsersModal } from "./Auth";
+import { LoginScreen, UsersModal, roleMeta } from "./Auth";
+import { PlanningView, BookingModal, DayModal, RoomsConfigModal, DEFAULT_SETTINGS, findConflict, nightsInMonth } from "./Rooms";
 
 const INITIAL_CATEGORIES = [
   { id: "soft",   name: "Soft",   color: "#38bdf8", icon: "🥤" },
@@ -25,6 +26,14 @@ const today  = () => new Date().toDateString();
 
 function Main({ me }) {
   const isAdmin = me.role === "admin";
+  const isReception = me.role === "reception";
+  const canBook = isAdmin || isReception;
+  const [rooms, setRooms] = useState([]);
+  const [roomSettings, setRoomSettings] = useState(DEFAULT_SETTINGS);
+  const [bookings, setBookings] = useState([]);
+  const [bookingModal, setBookingModal] = useState(null);
+  const [dayModal, setDayModal] = useState(null);
+  const [roomsModal, setRoomsModal] = useState(false);
   const [usersModal, setUsersModal] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [products,   setProducts]   = useState(INITIAL_PRODUCTS);
@@ -94,6 +103,7 @@ function Main({ me }) {
       const [cp,cs,cc,cr] = await Promise.all([dbGet("products"),dbGet("sales"),dbGet("categories"),dbGet("reappros")]);
       if (cp) setProducts(cp); if (cs) setSales(cs); if (cc) setCategories(cc); if (cr) setReappros(cr);
       if (isAdmin) { const cj = await dbGet("journal"); if (cj) setJournal(cj); const cd = await dbGet("depenses"); if (cd) setDepenses(cd); }
+      if (canBook) { const [crm,crs,cbk] = await Promise.all([dbGet("rooms"),dbGet("roomSettings"),dbGet("bookings")]); if (crm) setRooms(crm); if (crs) setRoomSettings({...DEFAULT_SETTINGS,...crs}); if (cbk) setBookings(cbk); }
       setLoaded(true);
     };
     init();
@@ -103,7 +113,11 @@ function Main({ me }) {
     const u4=dbListen("reappros", v=>setReappros(v));
     const u5=isAdmin?dbListen("journal",v=>setJournal(v)):()=>{};
     const u6=isAdmin?dbListen("depenses",v=>setDepenses(v)):()=>{};
-    return ()=>{ u1(); u2(); u3(); u4(); u5(); u6(); };
+    const noop=()=>{};
+    const u7=canBook?dbListen("rooms",v=>setRooms(v)):noop;
+    const u8=canBook?dbListen("roomSettings",v=>setRoomSettings({...DEFAULT_SETTINGS,...v})):noop;
+    const u9=canBook?dbListen("bookings",v=>setBookings(v)):noop;
+    return ()=>{ u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); };
   }, []);
 
   const saveP = async (v) => { setProducts(v);   await dbSet("products",v); };
@@ -191,6 +205,42 @@ function Main({ me }) {
     setDepenses(nd); await dbSet("depenses",nd);
     logAction("Dépense supprimée",`${d.label} — ${fmtEur(d.amount)}`); toast$("Dépense supprimée","warn");
   };
+
+  // ── Chambres & réservations ──
+  const fmtShort = (iso)=>`${iso.slice(8,10)}/${iso.slice(5,7)} ${iso.slice(11,16)}`;
+  const handleSaveBooking = async (b) => {
+    if (!canBook) return "Accès refusé";
+    const lat = await dbGet("bookings")||bookings;
+    const c = b.status!=="cancelled" ? findConflict(lat,b) : null;
+    if (c) return `Chambre déjà prise : ${c.guest} (${fmtShort(c.start)} → ${fmtShort(c.end)})`;
+    const exists = lat.some(x=>x.id===b.id);
+    const who = me.name||me.email;
+    const nb = exists
+      ? lat.map(x=>x.id===b.id?{...x,...b,by:x.by||who,createdAt:x.createdAt||b.createdAt,updatedBy:who}:x)
+      : [...lat,{...b,by:who,createdAt:new Date().toISOString()}];
+    setBookings(nb); await dbSet("bookings",nb);
+    logAction(exists?"Réservation modifiée":"Réservation créée",`${b.roomName} — ${b.guest} — ${b.start.slice(0,10)} (${fmtEur(b.total)})`);
+    toast$(exists?"Réservation modifiée !":"Réservation enregistrée !");
+    return null;
+  };
+  const handleDeleteBooking = async (id) => {
+    if (!isAdmin||!window.confirm("Supprimer définitivement cette réservation ?")) return;
+    const lat = await dbGet("bookings")||bookings;
+    const gone = lat.find(x=>x.id===id);
+    const nb = lat.filter(x=>x.id!==id);
+    setBookings(nb); await dbSet("bookings",nb);
+    if (gone) logAction("Réservation supprimée",`${gone.roomName} — ${gone.guest} — ${gone.start.slice(0,10)}`);
+    setBookingModal(null); toast$("Réservation supprimée","warn");
+  };
+  const handleSaveRooms = async (list, st) => {
+    if (!isAdmin) return;
+    setRooms(list); setRoomSettings(st);
+    await Promise.all([dbSet("rooms",list),dbSet("roomSettings",st)]);
+    logAction("Chambres modifiées",`${list.length} chambre(s) — arrivée ${st.checkIn}, départ ${st.checkOut}`);
+    setRoomsModal(false); toast$("Chambres enregistrées !");
+  };
+  const openBooking = (prefill) => { setDayModal(null); setBookingModal(prefill); };
+  const openEditBooking = (b) => { setDayModal(null); setBookingModal({...b, manualTotal:null}); };
 
   const undoSale = async (sale) => {
     const latest = await dbGet("products")||products;
@@ -358,7 +408,11 @@ function Main({ me }) {
   const monthDepManual = depenses.filter(d=>d.date.startsWith(dashMonth)).reduce((s,x)=>s+x.amount,0);
   const monthRestock   = reappros.filter(r=>r.date.startsWith(dashMonth)).reduce((s,x)=>s+(x.cost||0),0);
   const monthDepTotal  = monthDepManual+monthRestock;
-  const monthProfit    = monthCA-monthDepTotal;
+  const monthRoomCA    = bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(dashMonth)).reduce((s,b)=>s+(b.total||0),0);
+  const monthProfit    = monthCA+monthRoomCA-monthDepTotal;
+  const activeRooms    = rooms.filter(r=>r.active!==false).length;
+  const dimMonth       = (()=>{ const [yy,mm]=dashMonth.split("-").map(Number); return new Date(yy,mm,0).getDate(); })();
+  const occPct         = activeRooms>0?Math.round(nightsInMonth(bookings,dashMonth)/(activeRooms*dimMonth)*100):null;
   const depRows = [
     ...depenses.filter(d=>d.date.startsWith(depMonth)).map(d=>({...d,type:"Dépense"})),
     ...reappros.filter(r=>r.date.startsWith(depMonth)&&r.cost>0).map(r=>({id:"r"+r.id,date:r.date,label:`${r.productName} ×${r.qty}`,amount:r.cost,cat:"Achat stock",by:r.by,type:"Achat stock",auto:true})),
@@ -405,7 +459,7 @@ function Main({ me }) {
             <div style={{width:38,height:38,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>🏨</div>
             <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:10,color:"#334155",letterSpacing:1}}>PRO</div></div>
           </div>
-          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(isAdmin?[["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
+          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"]]:[]),...(isAdmin?[["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
             <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>{setView(v);setMenuOpen(false);}}>
               <span className="sb-ic" style={{fontSize:16}}>{ic}</span>{lb}
               {v==="stock"&&isAdmin&&lowStock.length>0&&<span className="nav-badge" style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
@@ -423,7 +477,7 @@ function Main({ me }) {
               <div style={{width:30,height:30,borderRadius:10,background:"#1e1e35",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:13,color:"#818cf8",flexShrink:0}}>{(me.name||me.email||"?").charAt(0).toUpperCase()}</div>
               <div style={{minWidth:0}}>
                 <div style={{fontSize:13,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{me.name||me.email}</div>
-                <span className="role-pill" style={{background:isAdmin?"rgba(129,140,248,.15)":"rgba(251,191,36,.15)",color:isAdmin?"#818cf8":"#fbbf24"}}>{isAdmin?"ADMIN":"VENDEUR"}</span>
+                <span className="role-pill" style={{background:roleMeta(me.role).bg,color:roleMeta(me.role).fg}}>{roleMeta(me.role).label}</span>
               </div>
             </div>
             <button className="btn" onClick={logout} style={{width:"100%",background:"#1e1e35",color:"#94a3b8",border:"1px solid #2d2d45",padding:"8px 0",fontSize:12}}>↩ Déconnexion</button>
@@ -484,13 +538,14 @@ function Main({ me }) {
               </div>
 
               {isAdmin&&(
-                <div className="three-col" style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:18,marginBottom:26}}>
+                <div className="kpi-grid" style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:18,marginBottom:26}}>
                   {[
+                    {label:"CA chambres",val:fmtEur(monthRoomCA),sub:`${bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(dashMonth)).length} réservation(s)`,color:"#2dd4bf",icon:"🛏️"},
                     {label:"Dépenses du mois",val:fmtEur(monthDepTotal),sub:`dont ${fmtEur(monthRestock)} d'achats stock`,color:"#fb923c",icon:"💸"},
-                    {label:"Bénéfice (CA − dépenses)",val:fmtEur(monthProfit),sub:monthProfit>=0?"Positif ✓":"Dépenses supérieures au CA",color:monthProfit>=0?"#4ade80":"#ef4444",icon:"📈"},
-                    {label:"Dépenses ajoutées",val:fmtEur(monthDepManual),sub:`${depenses.filter(d=>d.date.startsWith(dashMonth)).length} ligne(s)`,color:"#f472b6",icon:"🧾"},
+                    {label:"Bénéfice",val:fmtEur(monthProfit),sub:monthProfit>=0?"bar + chambres − dépenses ✓":"Dépenses supérieures aux ventes",color:monthProfit>=0?"#4ade80":"#ef4444",icon:"📈"},
+                    {label:"Occupation",val:occPct==null?"—":`${occPct}%`,sub:occPct==null?"Aucune chambre configurée":`${nightsInMonth(bookings,dashMonth)} nuit(s) sur ${activeRooms*dimMonth}`,color:"#a78bfa",icon:"🏨"},
                   ].map((k,i)=>(
-                    <div key={i} className="stat" style={{"--c":k.color,cursor:i===0?"pointer":"default"}} onClick={i===0?()=>{setDepMonth(dashMonth);setView("depenses");}:undefined}>
+                    <div key={i} className="stat" style={{"--c":k.color,cursor:i===1?"pointer":"default"}} onClick={i===1?()=>{setDepMonth(dashMonth);setView("depenses");}:i===0||i===3?()=>setView("planning"):undefined}>
                       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
                         <span style={{fontSize:22}}>{k.icon}</span>
                         <span style={{fontSize:10,color:"#334155",fontWeight:700,letterSpacing:1}}>{k.label.toUpperCase()}</span>
@@ -1009,6 +1064,13 @@ function Main({ me }) {
             </div>
           )}
 
+          {/* ══ CHAMBRES ══ */}
+          {view==="planning"&&canBook&&(
+            <PlanningView rooms={rooms} settings={roomSettings} bookings={bookings} isAdmin={isAdmin}
+              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openEditBooking}
+              onDay={(roomId,date)=>setDayModal({roomId,date})}/>
+          )}
+
           {/* ══ DÉPENSES ══ */}
           {view==="depenses"&&isAdmin&&(
             <div className="fade-up">
@@ -1379,6 +1441,10 @@ function Main({ me }) {
         </div>
       )}
 
+      {roomsModal&&isAdmin&&<RoomsConfigModal rooms={rooms} settings={roomSettings} bookings={bookings} onSave={handleSaveRooms} onClose={()=>setRoomsModal(false)} toast={toast$}/>}
+      {dayModal&&canBook&&<DayModal day={dayModal} rooms={rooms} bookings={bookings} onEdit={openEditBooking} onNew={openBooking} onClose={()=>setDayModal(null)}/>}
+      {bookingModal&&canBook&&<BookingModal key={bookingModal.id||"new"} draft={bookingModal} rooms={rooms} settings={roomSettings} canDelete={isAdmin}
+        onSave={handleSaveBooking} onDelete={handleDeleteBooking} onClose={()=>setBookingModal(null)} toast={toast$}/>}
       {usersModal&&isAdmin&&<UsersModal me={me} onClose={()=>setUsersModal(false)} toast={toast$}/>}
 
       {/* Modal édition vente */}
@@ -1429,7 +1495,7 @@ export default function App() {
       return;
     }
     setNotice("");
-    setState({ status: "in", me: { uid: u.uid, email: u.email, name: profile.name, role: profile.role === "admin" ? "admin" : "seller" } });
+    setState({ status: "in", me: { uid: u.uid, email: u.email, name: profile.name, role: profile.role === "admin" ? "admin" : profile.role === "reception" ? "reception" : "seller" } });
   }), []);
 
   if (state.status === "loading") return (

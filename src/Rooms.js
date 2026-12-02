@@ -1,0 +1,407 @@
+import { useState } from "react";
+
+/* ───────────── Helpers dates / prix ───────────── */
+export const pad = (n) => String(n).padStart(2, "0");
+export const dstr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const parseD = (s) => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+export const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return dstr(d); };
+export const diffDays = (a, b) => Math.round((parseD(a) - parseD(b)) / 86400000);
+export const todayStr = () => dstr(new Date());
+export const nowLocal = () => { const n = new Date(); return `${dstr(n)}T${pad(n.getHours())}:${pad(n.getMinutes())}`; };
+
+export const DEFAULT_SETTINGS = { checkIn: "14:00", checkOut: "12:00", breakfastPrice: 0 };
+export const STATUS = {
+  reserved:  { label: "Réservée",  color: "#818cf8" },
+  in:        { label: "Arrivé",    color: "#4ade80" },
+  done:      { label: "Terminée",  color: "#64748b" },
+  cancelled: { label: "Annulée",   color: "#ef4444" },
+};
+const PAY_MODES = ["Espèces", "Mobile money", "Carte", "Virement"];
+const money = (n) => Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " FCFA";
+const fmtDay = (s) => parseD(s).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+const hhmm = (iso) => iso.slice(11, 16);
+
+export function buildTimes(f, st) {
+  if (f.kind === "hour") {
+    const [h, m] = f.time.split(":").map(Number);
+    const e = parseD(f.date);
+    e.setHours(h + (+f.hours || 1), m);
+    return { start: `${f.date}T${f.time}`, end: `${dstr(e)}T${pad(e.getHours())}:${pad(e.getMinutes())}` };
+  }
+  return { start: `${f.date}T${st.checkIn}`, end: `${addDays(f.date, +f.nights || 1)}T${st.checkOut}` };
+}
+export function autoTotal(f, room, st) {
+  if (!room) return 0;
+  if (f.kind === "hour") return (+f.hours || 0) * (room.priceHour || 0);
+  const n = +f.nights || 0;
+  return n * (room.priceNight || 0) + (f.breakfast ? n * (+f.persons || 1) * (st.breakfastPrice || 0) : 0);
+}
+export function findConflict(bookings, cand) {
+  return bookings.find((o) => o.id !== cand.id && o.roomId === cand.roomId && o.status !== "cancelled" && cand.start < o.end && cand.end > o.start);
+}
+/** Nombre de nuits occupées dans un mois "YYYY-MM" */
+export function nightsInMonth(bookings, month) {
+  let c = 0;
+  bookings.forEach((b) => {
+    if (b.status === "cancelled" || b.kind !== "night") return;
+    for (let i = 0; i < (b.nights || 0); i++) if (addDays(b.date, i).startsWith(month)) c++;
+  });
+  return c;
+}
+
+/* ───────────── Planning ───────────── */
+const CW = 64, LW = 150, RH = 54;
+
+export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onNew, onEdit, onDay }) {
+  const N = 14;
+  const [start, setStart] = useState(() => addDays(todayStr(), -1));
+  const days = Array.from({ length: N }, (_, i) => addDays(start, i));
+  const active = rooms.filter((r) => r.active !== false);
+  const today = todayStr();
+  const now = nowLocal();
+  const winEnd = addDays(start, N);
+  const live = bookings.filter((b) => b.status !== "cancelled");
+
+  const inHouse = live.filter((b) => b.kind === "night" ? b.start <= now && now < b.end : b.start <= now && now < b.end);
+  const arrivals = live.filter((b) => b.start.slice(0, 10) === today);
+  const departures = live.filter((b) => b.kind === "night" && b.end.slice(0, 10) === today);
+  const listRows = bookings
+    .filter((b) => b.start.slice(0, 10) < winEnd && b.end.slice(0, 10) >= start)
+    .sort((a, b) => a.start.localeCompare(b.start));
+
+  return (
+    <div className="fade-up">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.5px", marginBottom: 4 }}>Chambres</h1>
+          <p style={{ color: "#475569", fontSize: 14 }}>{active.length} chambre(s) · arrivée {settings.checkIn} · départ {settings.checkOut}</p>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {isAdmin && <button className="btn" style={{ background: "#1e1e35", color: "#94a3b8", border: "1px solid #2d2d45", padding: "10px 16px", fontSize: 13 }} onClick={onConfig}>⚙️ Chambres & tarifs</button>}
+          {active.length > 0 && <button className="btn" style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: "11px 22px", fontSize: 14, boxShadow: "0 4px 20px rgba(99,102,241,.3)" }} onClick={() => onNew({})}>+ Réservation</button>}
+        </div>
+      </div>
+
+      {active.length === 0 ? (
+        <div className="card" style={{ padding: 48, textAlign: "center" }}>
+          <div style={{ fontSize: 46, marginBottom: 10 }}>🛏️</div>
+          <p style={{ color: "#475569", marginBottom: 16 }}>{isAdmin ? "Aucune chambre pour l'instant. Ajoute tes chambres et leurs tarifs." : "Aucune chambre configurée : demande à l'administrateur."}</p>
+          {isAdmin && <button className="btn" style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: "11px 22px", fontSize: 14 }} onClick={onConfig}>Configurer les chambres</button>}
+        </div>
+      ) : (<>
+        <div className="three-col" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 14, marginBottom: 20 }}>
+          {[["Occupées maintenant", `${new Set(inHouse.map((b) => b.roomId)).size} / ${active.length}`, "#4ade80"], ["Arrivées aujourd'hui", arrivals.length, "#818cf8"], ["Départs aujourd'hui", departures.length, "#fb923c"]].map(([l, v, c]) => (
+            <div key={l} className="stat" style={{ padding: 16, "--c": c }}>
+              <div style={{ fontSize: 10, color: "#334155", fontWeight: 700, letterSpacing: 1, marginBottom: 8 }}>{l.toUpperCase()}</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: c }}>{v}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Navigation dates */}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 14, flexWrap: "wrap" }}>
+          <button className="btn" style={{ background: "#1e1e35", color: "#94a3b8", border: "1px solid #2d2d45", width: 34, height: 34, fontSize: 16, padding: 0 }} onClick={() => setStart(addDays(start, -7))}>‹</button>
+          <input type="date" className="input" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} style={{ width: 160 }} />
+          <button className="btn" style={{ background: "#1e1e35", color: "#94a3b8", border: "1px solid #2d2d45", width: 34, height: 34, fontSize: 16, padding: 0 }} onClick={() => setStart(addDays(start, 7))}>›</button>
+          <button className="btn" style={{ background: "#1e1e35", color: "#818cf8", border: "1px solid #2d2d45", padding: "8px 14px", fontSize: 12 }} onClick={() => setStart(addDays(todayStr(), -1))}>Aujourd'hui</button>
+          <div style={{ marginLeft: "auto", display: "flex", gap: 12, fontSize: 11, color: "#64748b", flexWrap: "wrap" }}>
+            {["reserved", "in", "done"].map((k) => <span key={k}><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: STATUS[k].color, marginRight: 5 }} />{STATUS[k].label}</span>)}
+            <span>⏱ = passage à l'heure</span>
+          </div>
+        </div>
+
+        {/* Grille */}
+        <div className="card" style={{ overflowX: "auto" }}>
+          <div style={{ minWidth: LW + N * CW }}>
+            <div style={{ display: "flex", borderBottom: "1px solid #1e1e35", background: "#0f0f1a" }}>
+              <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "#0f0f1a", padding: "10px 14px", fontSize: 10, fontWeight: 700, letterSpacing: 1, color: "#475569" }}>CHAMBRE</div>
+              {days.map((d) => {
+                const dt = parseD(d), isT = d === today, we = dt.getDay() === 0 || dt.getDay() === 6;
+                return (
+                  <div key={d} style={{ width: CW, flexShrink: 0, textAlign: "center", padding: "7px 0", borderLeft: "1px solid #1e1e3560", background: isT ? "rgba(129,140,248,.15)" : we ? "rgba(255,255,255,.02)" : "transparent" }}>
+                    <div style={{ fontSize: 10, color: isT ? "#a5b4fc" : "#475569", fontWeight: 700, textTransform: "uppercase" }}>{dt.toLocaleDateString("fr-FR", { weekday: "short" })}</div>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: isT ? "#fff" : "#94a3b8" }}>{dt.getDate()}</div>
+                    <div style={{ fontSize: 9, color: "#334155" }}>{dt.toLocaleDateString("fr-FR", { month: "short" })}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {active.map((r) => {
+              const rb = live.filter((b) => b.roomId === r.id);
+              return (
+                <div key={r.id} style={{ display: "flex", borderBottom: "1px solid #1e1e3540" }}>
+                  <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "#15152a", padding: "8px 14px", display: "flex", flexDirection: "column", justifyContent: "center", height: RH }}>
+                    <div style={{ fontWeight: 800, fontSize: 14 }}>{r.name}</div>
+                    <div style={{ fontSize: 10, color: "#475569" }}>{r.type || "Chambre"} · {money(r.priceNight).replace(",00", "")}</div>
+                  </div>
+                  <div style={{ position: "relative", width: N * CW, height: RH, flexShrink: 0, display: "flex" }}>
+                    {days.map((d) => {
+                      const hrs = rb.filter((b) => b.kind === "hour" && b.start.slice(0, 10) === d);
+                      return (
+                        <div key={d} className="pl-cell" onClick={() => onNew({ roomId: r.id, date: d })}
+                          style={{ width: CW, height: RH, flexShrink: 0, borderLeft: "1px solid #1e1e3560", background: d === today ? "rgba(129,140,248,.06)" : "transparent", cursor: "pointer", position: "relative" }}>
+                          {hrs.length > 0 && (
+                            <div onClick={(e) => { e.stopPropagation(); onDay(r.id, d); }} title={hrs.map((b) => `${hhmm(b.start)}–${hhmm(b.end)} ${b.guest}`).join("\n")}
+                              style={{ position: "absolute", left: 3, right: 3, bottom: 3, height: 17, borderRadius: 6, background: "rgba(251,146,60,.2)", border: "1px solid rgba(251,146,60,.5)", color: "#fb923c", fontSize: 10, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 2 }}>
+                              ⏱ {hrs.length > 1 ? `×${hrs.length}` : `${hhmm(hrs[0].start).replace(":00", "h")}`}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {rb.filter((b) => b.kind === "night").map((b) => {
+                      const a = diffDays(b.start.slice(0, 10), start), z = diffDays(b.end.slice(0, 10), start);
+                      const left = a < 0 ? 0 : (a + 0.5) * CW;
+                      const right = z > N ? N * CW : (z + 0.5) * CW;
+                      if (right - left <= 4 || a >= N || z < 0) return null;
+                      const col = STATUS[b.status]?.color || "#818cf8";
+                      return (
+                        <div key={b.id} onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s)`}
+                          style={{ position: "absolute", left: left + 1, width: right - left - 2, top: 6, height: RH - 22 - 0, borderRadius: 10, background: `${col}30`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 9px", display: "flex", alignItems: "center", gap: 6, overflow: "hidden", zIndex: 2, whiteSpace: "nowrap", fontSize: 12, fontWeight: 700 }}>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</span>
+                          {b.breakfast && <span title="Petit-déj">🍳</span>}
+                          {b.paid >= b.total && b.total > 0 && <span title="Payé">✓</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <p style={{ fontSize: 12, color: "#475569", margin: "10px 2px 24px" }}>Touche une case libre pour créer une réservation, ou un bloc pour la modifier. Fais défiler la grille sur le côté pour voir les autres jours.</p>
+
+        {/* Liste */}
+        <h2 style={{ fontWeight: 700, fontSize: 15, marginBottom: 12 }}>Réservations de la période ({listRows.length})</h2>
+        {listRows.length === 0 ? <div className="card" style={{ padding: 36, textAlign: "center", color: "#334155" }}>Aucune réservation sur ces dates</div> : (
+          <div className="card" style={{ overflow: "hidden" }}>
+            {listRows.map((b, i) => {
+              const st = STATUS[b.status] || STATUS.reserved, rest = (b.total || 0) - (b.paid || 0);
+              return (
+                <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 16px", borderTop: i ? "1px solid #1e1e3540" : "none", flexWrap: "wrap", cursor: "pointer", opacity: b.status === "cancelled" ? .5 : 1 }}>
+                  <div style={{ width: 70, fontWeight: 800, fontSize: 14 }}>{b.roomName}</div>
+                  <div style={{ flex: 1, minWidth: 150 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>{b.guest}{b.breakfast ? " 🍳" : ""}</div>
+                    <div style={{ fontSize: 12, color: "#475569" }}>
+                      {b.kind === "hour" ? `${fmtDay(b.start)} · ${hhmm(b.start)}–${hhmm(b.end)} (${b.hours}h)` : `${fmtDay(b.start)} → ${fmtDay(b.end)} · ${b.nights} nuit(s)`} · {b.persons} pers.
+                    </div>
+                  </div>
+                  <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
+                  <div style={{ textAlign: "right", minWidth: 120 }}>
+                    <div style={{ fontWeight: 800, color: "#4ade80" }}>{money(b.total)}</div>
+                    <div style={{ fontSize: 11, color: rest > 0 ? "#fb923c" : "#475569" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </>)}
+    </div>
+  );
+}
+
+/* ───────────── Liste d'un jour pour une chambre ───────────── */
+export function DayModal({ day, rooms, bookings, onEdit, onNew, onClose }) {
+  const room = rooms.find((r) => r.id === day.roomId);
+  const rows = bookings.filter((b) => b.roomId === day.roomId && b.status !== "cancelled" && b.start.slice(0, 10) <= day.date && b.end.slice(0, 10) >= day.date)
+    .sort((a, b) => a.start.localeCompare(b.start));
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="card m-in modal-card" style={{ padding: 28, width: 440, maxWidth: "100%" }} onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ fontWeight: 800, fontSize: 18, marginBottom: 4 }}>{room?.name || "Chambre"} — {parseD(day.date).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</h2>
+        <div style={{ display: "grid", gap: 8, margin: "16px 0" }}>
+          {rows.length === 0 && <div style={{ color: "#475569", fontSize: 13 }}>Rien de prévu ce jour.</div>}
+          {rows.map((b) => (
+            <div key={b.id} onClick={() => onEdit(b)} style={{ background: "#1a1a2e", border: "1px solid #1e1e35", borderRadius: 12, padding: "11px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 10 }}>
+              <div><div style={{ fontWeight: 700, fontSize: 14 }}>{b.guest}</div>
+                <div style={{ fontSize: 12, color: "#475569" }}>{b.kind === "hour" ? `⏱ ${hhmm(b.start)}–${hhmm(b.end)}` : `🌙 ${fmtDay(b.start)} → ${fmtDay(b.end)}`}</div></div>
+              <div style={{ fontWeight: 800, color: "#4ade80" }}>{money(b.total)}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 12, border: "1px solid #2d2d45" }} onClick={onClose}>Fermer</button>
+          <button className="btn" style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 12 }} onClick={() => onNew({ roomId: day.roomId, date: day.date })}>+ Nouvelle réservation</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────── Fenêtre de réservation ───────────── */
+export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDelete, onClose, toast }) {
+  const active = rooms.filter((r) => r.active !== false || r.id === draft.roomId);
+  const [f, setF] = useState(() => ({
+    id: draft.id || null,
+    roomId: draft.roomId || active[0]?.id,
+    kind: draft.kind || "night",
+    date: draft.date || todayStr(),
+    time: draft.time || "15:00",
+    nights: draft.nights || 1,
+    hours: draft.hours || 2,
+    persons: draft.persons || 1,
+    breakfast: !!draft.breakfast,
+    guest: draft.guest || "",
+    phone: draft.phone || "",
+    totalManual: draft.manualTotal != null ? String(draft.manualTotal) : "",
+    paid: draft.paid != null ? String(draft.paid) : "",
+    payMode: draft.payMode || "Espèces",
+    status: draft.status || "reserved",
+    note: draft.note || "",
+  }));
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const room = rooms.find((r) => r.id === f.roomId);
+  const auto = autoTotal(f, room, settings);
+  const total = f.totalManual !== "" && !isNaN(+f.totalManual) ? +f.totalManual : auto;
+  const paid = +f.paid || 0;
+  const t = f.date ? buildTimes(f, settings) : null;
+  const L = (txt) => <label className="lbl">{txt}</label>;
+
+  const save = async () => {
+    if (!room) return toast("Choisis une chambre", "err");
+    if (!f.guest.trim()) return toast("Nom du client requis", "err");
+    if (!f.date) return toast("Date requise", "err");
+    if (f.kind === "night" && (+f.nights < 1)) return toast("Au moins 1 nuit", "err");
+    if (f.kind === "hour" && (+f.hours < 1 || !f.time)) return toast("Heure et durée requises", "err");
+    setBusy(true);
+    const { start, end } = buildTimes(f, settings);
+    const b = {
+      id: f.id || Date.now(), roomId: room.id, roomName: room.name, kind: f.kind, date: f.date, time: f.kind === "hour" ? f.time : null,
+      nights: f.kind === "night" ? +f.nights : 0, hours: f.kind === "hour" ? +f.hours : 0, start, end,
+      persons: +f.persons || 1, breakfast: f.kind === "night" && f.breakfast, guest: f.guest.trim(), phone: f.phone.trim(),
+      total, paid, payMode: f.payMode, status: f.status, note: f.note.trim(),
+      createdAt: draft.createdAt, by: draft.by,
+    };
+    const err = await onSave(b);
+    setBusy(false);
+    if (err) toast(err, "err"); else onClose();
+  };
+
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="card m-in modal-card" style={{ padding: 30, width: 520, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ fontWeight: 800, fontSize: 20, marginBottom: 18 }}>{f.id ? "Modifier la réservation" : "Nouvelle réservation"}</h2>
+        <div style={{ display: "grid", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>{L("CHAMBRE")}<select className="input" value={f.roomId} onChange={(e) => set("roomId", +e.target.value || e.target.value)}>
+              {active.map((r) => <option key={r.id} value={r.id}>{r.name}{r.type ? ` — ${r.type}` : ""}</option>)}</select></div>
+            <div>{L("TYPE")}<div style={{ display: "flex", background: "#16162a", border: "1px solid #1e1e35", borderRadius: 10, padding: 3 }}>
+              {[["night", "🌙 Nuitée"], ["hour", "⏱ À l'heure"]].map(([k, lb]) => (
+                <button key={k} type="button" className="btn" onClick={() => set("kind", k)} style={{ flex: 1, padding: "8px 6px", fontSize: 13, borderRadius: 8, background: f.kind === k ? "linear-gradient(135deg,#4f46e5,#7c3aed)" : "transparent", color: f.kind === k ? "#fff" : "#64748b" }}>{lb}</button>))}
+            </div></div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>{L(f.kind === "night" ? "ARRIVÉE (DATE)" : "DATE")}<input className="input" type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></div>
+            {f.kind === "night"
+              ? <div>{L("NOMBRE DE NUITS")}<input className="input" type="number" min="1" value={f.nights} onChange={(e) => set("nights", e.target.value)} /></div>
+              : <div>{L("HEURE DE DÉBUT")}<input className="input" type="time" value={f.time} onChange={(e) => set("time", e.target.value)} /></div>}
+            {f.kind === "hour" && <div>{L("DURÉE (HEURES)")}<input className="input" type="number" min="1" value={f.hours} onChange={(e) => set("hours", e.target.value)} /></div>}
+            <div>{L("PERSONNES")}<input className="input" type="number" min="1" value={f.persons} onChange={(e) => set("persons", e.target.value)} /></div>
+          </div>
+
+          {t && <div style={{ fontSize: 12, color: "#818cf8", background: "rgba(129,140,248,.08)", border: "1px solid rgba(129,140,248,.2)", borderRadius: 10, padding: "8px 12px" }}>
+            Du {fmtDay(t.start)} {hhmm(t.start)} au {fmtDay(t.end)} {hhmm(t.end)}
+          </div>}
+
+          {f.kind === "night" && (
+            <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, cursor: "pointer", background: "#1a1a2e", border: "1px solid #2d2d45", borderRadius: 10, padding: "11px 14px" }}>
+              <input type="checkbox" checked={f.breakfast} onChange={(e) => set("breakfast", e.target.checked)} style={{ width: 18, height: 18 }} />
+              🍳 Petit-déjeuner <span style={{ color: "#475569", fontSize: 12 }}>({money(settings.breakfastPrice)} / pers. / jour)</span>
+            </label>)}
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>{L("CLIENT")}<input className="input" value={f.guest} onChange={(e) => set("guest", e.target.value)} placeholder="Nom" /></div>
+            <div>{L("TÉLÉPHONE")}<input className="input" type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="Optionnel" /></div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>{L("PRIX TOTAL (FCFA)")}<input className="input no-arrows" type="number" min="0" value={f.totalManual} onChange={(e) => set("totalManual", e.target.value)} placeholder={`${auto} (auto)`} style={{ color: f.totalManual !== "" ? "#f59e0b" : "#e2e8f0" }} /></div>
+            <div>{L("DÉJÀ PAYÉ (FCFA)")}<input className="input no-arrows" type="number" min="0" value={f.paid} onChange={(e) => set("paid", e.target.value)} placeholder="0" /></div>
+            <div>{L("MODE DE PAIEMENT")}<select className="input" value={f.payMode} onChange={(e) => set("payMode", e.target.value)}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select></div>
+            <div>{L("STATUT")}<select className="input" value={f.status} onChange={(e) => set("status", e.target.value)}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
+          </div>
+          <div>{L("NOTE")}<input className="input" value={f.note} onChange={(e) => set("note", e.target.value)} placeholder="Optionnel" /></div>
+
+          <div style={{ background: "rgba(74,222,128,.07)", border: "1px solid rgba(74,222,128,.2)", borderRadius: 12, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+            <span style={{ color: "#64748b", fontSize: 13 }}>Total{f.totalManual !== "" ? " (prix modifié)" : ""}</span>
+            <span style={{ fontWeight: 800, fontSize: 20, color: "#4ade80" }}>{money(total)}</span>
+            <span style={{ width: "100%", textAlign: "right", fontSize: 12, color: total - paid > 0 ? "#fb923c" : "#4ade80" }}>{total - paid > 0 ? `Reste à payer : ${money(total - paid)}` : "Payé en totalité ✓"}</span>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 10, marginTop: 22, flexWrap: "wrap" }}>
+          <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 13, border: "1px solid #2d2d45" }} onClick={onClose}>Fermer</button>
+          {f.id && canDelete && <button className="btn" style={{ background: "rgba(239,68,68,.08)", color: "#ef4444", border: "1px solid rgba(239,68,68,.2)", padding: "13px 16px" }} onClick={() => onDelete(f.id)}>🗑</button>}
+          <button className="btn" disabled={busy} style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 13, fontSize: 15, opacity: busy ? .6 : 1 }} onClick={save}>{busy ? "⏳…" : "✓ Enregistrer"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────── Chambres & tarifs (admin) ───────────── */
+export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, toast }) {
+  const [list, setList] = useState(() => rooms.map((r) => ({ ...r })));
+  const [st, setSt] = useState({ ...DEFAULT_SETTINGS, ...settings });
+  const upd = (i, k, v) => setList((l) => l.map((r, j) => j === i ? { ...r, [k]: v } : r));
+  const add = () => setList((l) => [...l, { id: Date.now(), name: `Chambre ${l.length + 1}`, type: "Standard", capacity: 2, priceNight: "", priceHour: "", active: true }]);
+  const used = (id) => bookings.some((b) => b.roomId === id);
+  const del = (i) => {
+    const r = list[i];
+    if (used(r.id)) return toast("Cette chambre a des réservations : désactive-la plutôt.", "err");
+    setList((l) => l.filter((_, j) => j !== i));
+  };
+  const save = () => {
+    if (list.some((r) => !String(r.name).trim())) return toast("Chaque chambre doit avoir un nom", "err");
+    if (new Set(list.map((r) => String(r.name).trim().toLowerCase())).size !== list.length) return toast("Deux chambres ont le même nom", "err");
+    onSave(list.map((r) => ({ ...r, name: String(r.name).trim(), capacity: +r.capacity || 1, priceNight: +r.priceNight || 0, priceHour: +r.priceHour || 0 })),
+      { checkIn: st.checkIn || "14:00", checkOut: st.checkOut || "12:00", breakfastPrice: +st.breakfastPrice || 0 });
+  };
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="card m-in modal-card" style={{ padding: 30, width: 640, maxWidth: "100%", maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ fontWeight: 800, fontSize: 20, marginBottom: 6 }}>⚙️ Chambres & tarifs</h2>
+        <p style={{ color: "#475569", fontSize: 13, marginBottom: 20 }}>Horaires et petit-déjeuner s'appliquent à toutes les nuitées. Les réservations déjà créées gardent leurs horaires.</p>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 22 }}>
+          <div><label className="lbl">HEURE D'ARRIVÉE</label><input className="input" type="time" value={st.checkIn} onChange={(e) => setSt({ ...st, checkIn: e.target.value })} /></div>
+          <div><label className="lbl">HEURE DE DÉPART</label><input className="input" type="time" value={st.checkOut} onChange={(e) => setSt({ ...st, checkOut: e.target.value })} /></div>
+          <div><label className="lbl">PETIT-DÉJ (FCFA / PERS. / JOUR)</label><input className="input no-arrows" type="number" min="0" value={st.breakfastPrice} onChange={(e) => setSt({ ...st, breakfastPrice: e.target.value })} /></div>
+        </div>
+
+        <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+          {list.length === 0 && <div style={{ color: "#475569", fontSize: 13 }}>Aucune chambre. Ajoute la première :</div>}
+          {list.map((r, i) => (
+            <div key={r.id} style={{ background: "#1a1a2e", border: "1px solid #1e1e35", borderRadius: 14, padding: 14, opacity: r.active === false ? .6 : 1 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(110px,1fr))", gap: 10, alignItems: "end" }}>
+                <div><label className="lbl">NOM / N°</label><input className="input" value={r.name} onChange={(e) => upd(i, "name", e.target.value)} /></div>
+                <div><label className="lbl">TYPE</label><input className="input" list="room-types" value={r.type || ""} onChange={(e) => upd(i, "type", e.target.value)} /></div>
+                <div><label className="lbl">PERS. MAX</label><input className="input no-arrows" type="number" min="1" value={r.capacity} onChange={(e) => upd(i, "capacity", e.target.value)} /></div>
+                <div><label className="lbl">PRIX / NUIT</label><input className="input no-arrows" type="number" min="0" value={r.priceNight} onChange={(e) => upd(i, "priceNight", e.target.value)} /></div>
+                <div><label className="lbl">PRIX / HEURE</label><input className="input no-arrows" type="number" min="0" value={r.priceHour} onChange={(e) => upd(i, "priceHour", e.target.value)} /></div>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, alignItems: "center" }}>
+                <label style={{ fontSize: 13, color: "#94a3b8", cursor: "pointer", display: "flex", gap: 8, alignItems: "center" }}>
+                  <input type="checkbox" checked={r.active !== false} onChange={(e) => upd(i, "active", e.target.checked)} /> Active (visible dans le planning)
+                </label>
+                <button className="icon-btn" style={{ color: "#ef4444" }} onClick={() => del(i)} title="Supprimer">🗑</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <datalist id="room-types"><option>Standard</option><option>Confort</option><option>Suite</option><option>Familiale</option></datalist>
+        <button className="btn" style={{ width: "100%", background: "#1e1e35", color: "#818cf8", border: "1px dashed #3730a3", padding: 12 }} onClick={add}>+ Ajouter une chambre</button>
+
+        <div style={{ display: "flex", gap: 10, marginTop: 22 }}>
+          <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 13, border: "1px solid #2d2d45" }} onClick={onClose}>Annuler</button>
+          <button className="btn" style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 13, fontSize: 15 }} onClick={save}>✓ Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  );
+}
