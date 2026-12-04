@@ -349,7 +349,7 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
   const [list, setList] = useState(() => rooms.map((r) => ({ ...r })));
   const [st, setSt] = useState({ ...DEFAULT_SETTINGS, ...settings });
   const upd = (i, k, v) => setList((l) => l.map((r, j) => j === i ? { ...r, [k]: v } : r));
-  const add = () => setList((l) => [...l, { id: Date.now(), name: `Chambre ${l.length + 1}`, type: "Standard", capacity: 2, priceNight: "", priceHour: "", active: true }]);
+  const add = () => setList((l) => [...l, { id: Date.now(), name: "", type: "Standard", capacity: 2, priceNight: "", priceHour: "", active: true }]);
   const used = (id) => bookings.some((b) => b.roomId === id);
   const del = (i) => {
     const r = list[i];
@@ -357,7 +357,7 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
     setList((l) => l.filter((_, j) => j !== i));
   };
   const save = () => {
-    if (list.some((r) => !String(r.name).trim())) return toast("Chaque chambre doit avoir un nom", "err");
+    if (list.some((r) => !String(r.name).trim())) return toast("Donne un nom ou un numéro à chaque chambre", "err");
     if (new Set(list.map((r) => String(r.name).trim().toLowerCase())).size !== list.length) return toast("Deux chambres ont le même nom", "err");
     onSave(list.map((r) => ({ ...r, name: String(r.name).trim(), capacity: +r.capacity || 1, priceNight: +r.priceNight || 0, priceHour: +r.priceHour || 0 })),
       { checkIn: st.checkIn || "14:00", checkOut: st.checkOut || "12:00", breakfastPrice: +st.breakfastPrice || 0 });
@@ -379,7 +379,8 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
           {list.map((r, i) => (
             <div key={r.id} style={{ background: "#1a1a2e", border: "1px solid #1e1e35", borderRadius: 14, padding: 14, opacity: r.active === false ? .6 : 1 }}>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(110px,1fr))", gap: 10, alignItems: "end" }}>
-                <div><label className="lbl">NOM / N°</label><input className="input" value={r.name} onChange={(e) => upd(i, "name", e.target.value)} /></div>
+                <div style={{ gridColumn: "1 / -1" }}><label className="lbl">NOM OU NUMÉRO DE LA CHAMBRE</label>
+                  <input className="input" value={r.name} placeholder="Ex : 101, Chambre bleue, Suite 2…" onChange={(e) => upd(i, "name", e.target.value)} style={{ fontWeight: 700, fontSize: 15, borderColor: String(r.name).trim() ? "#2d2d45" : "#f59e0b" }} /></div>
                 <div><label className="lbl">TYPE</label><input className="input" list="room-types" value={r.type || ""} onChange={(e) => upd(i, "type", e.target.value)} /></div>
                 <div><label className="lbl">PERS. MAX</label><input className="input no-arrows" type="number" min="1" value={r.capacity} onChange={(e) => upd(i, "capacity", e.target.value)} /></div>
                 <div><label className="lbl">PRIX / NUIT</label><input className="input no-arrows" type="number" min="0" value={r.priceNight} onChange={(e) => upd(i, "priceNight", e.target.value)} /></div>
