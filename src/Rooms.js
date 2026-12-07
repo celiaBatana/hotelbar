@@ -161,9 +161,9 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                       const col = STATUS[b.status]?.color || "#818cf8";
                       const rest = (b.total || 0) - (b.paid || 0);
                       return (
-                        <div key={b.id} style={{ position: "absolute", left: left + 2, width: right - left - 4, top: 8, height: RH - 16, zIndex: 2 }}>
+                        <div key={b.id} style={{ position: "absolute", left: left + 2, width: right - left - 4, top: 6, height: RH - 12, zIndex: 2 }}>
                           <div onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s) · ${rest > 0 ? "reste " + money(rest) : "payé"}`}
-                            style={{ position: "absolute", inset: 0, borderRadius: 12, background: `linear-gradient(135deg,${col}55,${col}30)`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 6px 0 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, overflow: "hidden", whiteSpace: "nowrap", boxShadow: `0 4px 14px -6px ${col}` }}>
+                            style={{ position: "absolute", inset: 0, borderRadius: 12, background: `linear-gradient(135deg,${col}55,${col}30)`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 8px 0 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, overflow: "hidden", whiteSpace: "nowrap", boxShadow: `0 4px 14px -6px ${col}` }}>
                             <div style={{ minWidth: 0, flex: 1 }}>
                               <div style={{ fontSize: 13, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</div>
                               <div style={{ fontSize: 10, opacity: .85, overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -172,13 +172,13 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                             </div>
                             <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: 0 }}>
                               <button onClick={(e) => { e.stopPropagation(); onAdvance(b); }} title={NEXT[b.status] ? `${STATUS[b.status].label} → passer à « ${STATUS[NEXT[b.status]].label} »` : STATUS[b.status].label}
-                                style={{ width: 26, height: 22, borderRadius: 8, border: `1.5px solid ${col}`, background: "rgba(0,0,0,.3)", color: "#fff", fontSize: 13, cursor: NEXT[b.status] ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>{ICON[b.status]}</button>
+                                style={{ width: 30, height: 24, borderRadius: 8, border: `1.5px solid ${col}`, background: "rgba(0,0,0,.3)", color: "#fff", fontSize: 13, cursor: NEXT[b.status] ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>{ICON[b.status]}</button>
                               {rest > 0 && right - left >= 150 && <button onClick={(e) => { e.stopPropagation(); onPay(b); }} title={`Encaisser le reste (${money(rest)})`}
-                                style={{ width: 26, height: 22, borderRadius: 8, border: "1.5px solid #4ade80", background: "rgba(74,222,128,.2)", color: "#fff", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>💰</button>}
+                                style={{ width: 30, height: 24, borderRadius: 8, border: "1.5px solid #4ade80", background: "rgba(74,222,128,.2)", color: "#fff", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>💰</button>}
                             </div>
                           </div>
                           {canDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(b.id); }} title="Supprimer la réservation"
-                            style={{ position: "absolute", top: -7, right: -5, width: 20, height: 20, borderRadius: "50%", border: "1.5px solid #0f0f17", background: "#ef4444", color: "#fff", fontSize: 11, fontWeight: 800, lineHeight: 1, cursor: "pointer", padding: 0, zIndex: 3 }}>✕</button>}
+                            style={{ position: "absolute", top: -8, left: -8, width: 18, height: 18, borderRadius: "50%", border: "1.5px solid #0f0f17", background: "rgba(239,68,68,.9)", color: "#fff", fontSize: 10, fontWeight: 800, lineHeight: 1, cursor: "pointer", padding: 0, zIndex: 3 }}>✕</button>}
                         </div>
                       );
                     })}
