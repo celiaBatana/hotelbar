@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, Component } from "react";
 import { dbGet, dbSet, dbListen, watchAuth, getProfile, logout, waitPending, initStorage, onWriteError, exportAll } from "./firebase";
 import CSS from "./styles";
 import { LoginScreen, UsersModal, roleMeta } from "./Auth";
-import { PlanningView, BookingModal, DayModal, RoomsConfigModal, QuickModal, RoomSalesView, DEFAULT_SETTINGS, findConflict, nightsInMonth, payRest, paymentsInMonth } from "./Rooms";
+import { PlanningView, BookingModal, DayModal, RoomsConfigModal, QuickModal, RoomSalesView, DEFAULT_SETTINGS, findConflict, nightsInMonth, payRest, paymentsInMonth, extendPatch } from "./Rooms";
 
 const INITIAL_CATEGORIES = [
   { id: "soft",   name: "Soft",   color: "#38bdf8", icon: "🥤" },
@@ -291,6 +291,10 @@ function Main({ me }) {
       if (c) { toast$(`Chambre déjà prise par ${c.guest} sur ces dates`,"err"); return; }
     }
     if (typeof patch==="function") patch = patch(cur, me.name||me.email);
+    if (patch.end && cur.status!=="cancelled") {
+      const c = findConflict(lat,{...cur,...patch});
+      if (c) { toast$(`Impossible : ${c.guest} a déjà cette chambre (${fmtShort(c.start)} → ${fmtShort(c.end)})`,"err"); return; }
+    }
     const nb = lat.map(x=>x.id===id?{...x,...patch,updatedBy:me.name||me.email}:x);
     setBookings(nb); await dbSet("bookings",nb);
     logAction("Réservation",`${label} — ${cur.guest}`);
@@ -361,6 +365,39 @@ function Main({ me }) {
     setInvCounts({}); toast$(`Inventaire validé : ${entries.length} stock(s) corrigé(s)`);
   };
 
+  const handleMarkClean = async (ids, roomName) => {
+    if (!canBook) return;
+    const lat = await dbGet("bookings")||bookings;
+    const nb = lat.map(x=>ids.includes(x.id)?{...x,cleaned:true,updatedBy:me.name||me.email}:x);
+    setBookings(nb); await dbSet("bookings",nb);
+    logAction("Ménage",`${roomName} propre`); toast$(`🧹 ${roomName} : propre ✓`);
+  };
+  const handleDuplicate = (b) => {
+    setQuickModal(null);
+    openBooking({roomId:b.roomId,kind:b.kind,time:b.time,nights:b.nights,hours:b.hours,persons:b.persons,breakfast:b.breakfast,guest:b.guest,phone:b.phone});
+    toast$("Réservation copiée : choisis la nouvelle date","warn");
+  };
+  // ── Restauration d'une sauvegarde JSON (admin) ──
+  const restoreRef = useRef(null);
+  const handleRestoreFile = async (e) => {
+    const file = e.target.files&&e.target.files[0]; e.target.value="";
+    if (!file||!isAdmin) return;
+    try {
+      const j = JSON.parse(await file.text()); const d = j&&j.data;
+      if (j?.app!=="hotelbar"||!d||!Array.isArray(d.products)) throw new Error("format");
+      const sum = `${d.products.length} articles, ${(d.sales||[]).length} ventes, ${(d.bookings||[]).length} réservations`;
+      if (!window.confirm(`Restaurer la sauvegarde du ${j.exportedAt?new Date(j.exportedAt).toLocaleString("fr-FR"):"?"} ?\n(${sum})\n\nCela REMPLACE toutes les données actuelles. Une sauvegarde de sécurité de l'état actuel va d'abord être téléchargée.`)) return;
+      if (window.prompt("Pour confirmer, tape RESTAURER")!=="RESTAURER") { toast$("Restauration annulée","warn"); return; }
+      await handleBackup();
+      toast$("Restauration en cours…","warn");
+      for (const n of ["products","sales","categories","reappros","journal","depenses","pertes","rooms","bookings"]) {
+        if (Array.isArray(d[n])) await dbSet(n,d[n]);
+      }
+      if (d.roomSettings&&typeof d.roomSettings==="object"&&!Array.isArray(d.roomSettings)) await dbSet("roomSettings",d.roomSettings);
+      logAction("Sauvegarde restaurée",sum);
+      toast$("Sauvegarde restaurée ✓");
+    } catch (err) { console.error(err); toast$("Fichier de sauvegarde invalide","err"); }
+  };
   const handleQuickPay = (b) => handleQuickPatch(b.id,(c,w)=>payRest(c,w),`${rooms.find(r=>r.id===b.roomId)?.name||b.roomName} : solde encaissé`);
   const handleAdvance = (b) => {
     const next = {reserved:"in",in:"done"}[b.status];
@@ -625,6 +662,8 @@ function Main({ me }) {
             <div className="sb-hide-m" style={{height:1,background:"var(--hb-line)",margin:"12px 8px"}}/>
             <button className="sb-btn" onClick={()=>{setCatModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>🏷️</span>Catégories</button>
             <button className="sb-btn" onClick={()=>{setUsersModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>👥</span>Équipe</button>
+            <button className="sb-btn" onClick={()=>{restoreRef.current&&restoreRef.current.click();setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>♻️</span>Restaurer</button>
+            <input ref={restoreRef} type="file" accept=".json,application/json" style={{display:"none"}} onChange={handleRestoreFile}/>
             <button className="sb-btn" onClick={()=>{handleBackup();setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>💾</span>Sauvegarde{(backupAge===null||backupAge>=7)&&<span className="nav-badge" style={{marginLeft:"auto",background:"#f59e0b",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>!</span>}</button>
           </>}
           <button className="sb-btn" onClick={()=>setTheme(t=>t==="light"?"dark":"light")}><span className="sb-ic" style={{fontSize:16}}>{theme==="light"?"🌙":"☀️"}</span>{theme==="light"?"Mode sombre":"Mode clair"}</button>
@@ -1276,7 +1315,7 @@ function Main({ me }) {
           {/* ══ CHAMBRES ══ */}
           {view==="planning"&&canBook&&(
             <PlanningView rooms={rooms} settings={roomSettings} bookings={bookings} isAdmin={isAdmin}
-              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openQuickBooking} onAdvance={handleAdvance} onPay={handleQuickPay} onDelete={handleDeleteBooking} canDelete={isAdmin}
+              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openQuickBooking} onAdvance={handleAdvance} onPay={handleQuickPay} onDelete={handleDeleteBooking} canDelete={isAdmin} onClean={handleMarkClean} toast={toast$}
               onDay={(roomId,date)=>setDayModal({roomId,date})}/>
           )}
 
@@ -1719,7 +1758,7 @@ function Main({ me }) {
       )}
 
       {roomsModal&&isAdmin&&<RoomsConfigModal rooms={rooms} settings={roomSettings} bookings={bookings} onSave={handleSaveRooms} onClose={()=>setRoomsModal(false)} toast={toast$}/>}
-      {quickModal&&canBook&&(()=>{ const qb=bookings.find(x=>x.id===quickModal); return qb?<QuickModal b={qb} rooms={rooms} settings={roomSettings} toast={toast$} onPatch={handleQuickPatch} onEdit={openEditBooking} onClose={()=>setQuickModal(null)} onDelete={handleDeleteBooking} canDelete={isAdmin}/>:null; })()}
+      {quickModal&&canBook&&(()=>{ const qb=bookings.find(x=>x.id===quickModal); return qb?<QuickModal b={qb} rooms={rooms} settings={roomSettings} toast={toast$} onDuplicate={handleDuplicate} onPatch={handleQuickPatch} onEdit={openEditBooking} onClose={()=>setQuickModal(null)} onDelete={handleDeleteBooking} canDelete={isAdmin}/>:null; })()}
       {dayModal&&canBook&&<DayModal day={dayModal} rooms={rooms} bookings={bookings} onAdvance={handleAdvance} onEdit={openQuickBooking} onNew={openBooking} onClose={()=>setDayModal(null)}/>}
       {bookingModal&&canBook&&<BookingModal key={bookingModal.id||"new"} draft={bookingModal} rooms={rooms} settings={roomSettings} canDelete={isAdmin}
         onSave={handleSaveBooking} onDelete={handleDeleteBooking} onClose={()=>setBookingModal(null)} toast={toast$}/>}

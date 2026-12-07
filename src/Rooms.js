@@ -73,7 +73,7 @@ export function nightsInMonth(bookings, month) {
 /* ───────────── Planning ───────────── */
 const CW = 84, LW = 150, RH = 64;
 
-export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onNew, onEdit, onDay, onAdvance, onPay, onDelete, canDelete }) {
+export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onNew, onEdit, onDay, onAdvance, onPay, onDelete, canDelete, onClean, toast }) {
   const N = 14;
   const [start, setStart] = useState(() => addDays(todayStr(), -1));
   const [q, setQ] = useState("");
@@ -85,6 +85,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
   const live = bookings.filter((b) => b.status !== "cancelled");
 
   const inHouse = live.filter((b) => b.kind === "night" ? b.start <= now && now < b.end : b.start <= now && now < b.end);
+  const toClean = cleaningPending(bookings, rooms, today, now);
   const arrivals = live.filter((b) => b.start.slice(0, 10) === today);
   const departures = live.filter((b) => b.kind === "night" && b.end.slice(0, 10) === today);
   const listRows = bookings
@@ -100,6 +101,8 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {isAdmin && <button className="btn" style={{ background: "var(--hb-line)", color: "var(--hb-tx2)", border: "1px solid var(--hb-line2)", padding: "10px 16px", fontSize: 13 }} onClick={onConfig}>⚙️ Chambres & tarifs</button>}
+          {active.length > 0 && <button className="btn" style={{ background: "var(--hb-line)", color: "var(--hb-tx2)", border: "1px solid var(--hb-line2)", padding: "10px 16px", fontSize: 13 }}
+            onClick={() => { if (!printPlanning(rooms, bookings, settings, addDays(start, 1))) toast && toast("Autorise les pop-ups pour imprimer", "err"); }}>🖨 Imprimer la semaine</button>}
           {active.length > 0 && <button className="btn" style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: "11px 22px", fontSize: 14, boxShadow: "0 4px 20px rgba(99,102,241,.3)" }} onClick={() => onNew({})}>+ Réservation</button>}
         </div>
       </div>
@@ -119,6 +122,15 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
             </div>
           ))}
         </div>
+
+        {/* Ménage */}
+        {toClean.length > 0 && (
+          <div className="card" style={{ padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", border: "1px solid rgba(245,158,11,.4)" }}>
+            <b style={{ color: "#f59e0b", fontSize: 13 }}>🧹 À nettoyer</b>
+            {toClean.map(({ room, ids }) => (
+              <button key={room.id} className="btn" title="Marquer cette chambre comme propre" onClick={() => onClean(ids, room.name)}
+                style={{ background: "rgba(245,158,11,.12)", color: "#f59e0b", border: "1px solid rgba(245,158,11,.4)", padding: "6px 12px", fontSize: 13 }}>{room.name} ✓ propre</button>))}
+          </div>)}
 
         {/* Aujourd'hui : arrivées / départs / en séjour */}
         {(arrivals.length > 0 || departures.length > 0) && (
@@ -202,6 +214,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                   <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "var(--hb-card)", padding: "8px 14px", display: "flex", flexDirection: "column", justifyContent: "center", height: RH }}>
                     <div style={{ fontWeight: 800, fontSize: 14 }}>{r.name}</div>
                     <div style={{ fontSize: 10, color: "var(--hb-tx4)" }}>{r.type || "Chambre"} · {money(r.priceNight).replace(",00", "")}</div>
+                    {toClean.some((x) => x.room.id === r.id) && <div style={{ fontSize: 10, color: "#f59e0b", fontWeight: 800 }}>🧹 à nettoyer</div>}
                     {canHour(r) && <div title="Passage à l'heure possible" style={{ fontSize: 10, color: "#fb923c", fontWeight: 700 }}>⏱ à l'heure · {money(r.priceHour).replace(",00", "")}/h</div>}
                   </div>
                   <div style={{ position: "relative", width: N * CW, height: RH, flexShrink: 0, display: "flex" }}>
@@ -529,6 +542,59 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
   );
 }
 
+/* ───────────── Ménage : chambres à nettoyer ───────────── */
+/** Chambres dont un séjour est « Terminé » depuis moins de 24 h et pas encore marqué propre */
+export const cleaningPending = (bookings, rooms, today, now) => {
+  const occ = new Set(bookings.filter((b) => b.status !== "cancelled" && b.status !== "done" && b.start <= now && now < b.end).map((b) => b.roomId));
+  const since = `${addDays(today, -1)}T00:00`;
+  return rooms.filter((r) => r.active !== false && !occ.has(r.id)).map((r) => ({
+    room: r, ids: bookings.filter((b) => b.roomId === r.id && b.status === "done" && !b.cleaned && b.end >= since).map((b) => b.id),
+  })).filter((x) => x.ids.length);
+};
+
+/** Prolonger un séjour de n nuits : nouvelle date de départ + prix de la nuit ajoutée */
+export const extendPatch = (cur, room, settings, n = 1) => {
+  if (cur.kind !== "night") return {};
+  const add = autoTotal({ ...cur, nights: n }, room, settings);
+  return { nights: (cur.nights || 1) + n, end: `${addDays(cur.end.slice(0, 10), n)}${cur.end.slice(10)}`, total: (cur.total || 0) + add };
+};
+
+/** Planning imprimable (7 jours) pour le ménage et la réception */
+export function printPlanning(rooms, bookings, settings, startDate, nDays = 7) {
+  const w = window.open("", "_blank");
+  if (!w) return false;
+  const days = Array.from({ length: nDays }, (_, i) => addDays(startDate, i));
+  const act = rooms.filter((r) => r.active !== false), live = bookings.filter((b) => b.status !== "cancelled");
+  const dl = (d) => parseD(d).toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" });
+  const cell = (r, d) => {
+    const out = [];
+    live.filter((b) => b.roomId === r.id).forEach((b) => {
+      const sd = b.start.slice(0, 10), ed = b.end.slice(0, 10);
+      if (b.kind === "hour") { if (sd === d) out.push(`<div class="h">⏱ ${hhmm(b.start)}–${hhmm(b.end)} ${esc(b.guest)}</div>`); return; }
+      if (sd <= d && d < ed) out.push(`<div class="o">${sd === d ? "▶ arr. " + hhmm(b.start) + " " : ""}<b>${esc(b.guest)}</b>${sd === d ? ` (${b.nights}n${b.breakfast ? ", 🍳" : ""})` : ""}</div>`);
+      else if (d === ed) out.push(`<div class="d">◀ dép. ${hhmm(b.end)} ${esc(b.guest)}</div>`);
+    });
+    return out.join("") || "";
+  };
+  const todo = cleaningPending(bookings, rooms, todayStr(), nowLocal()).map((x) => x.room.name);
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Planning</title><style>
+@page{size:A4 landscape;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:14px}
+h1{font-size:18px;margin:0 0 2px}.sub{color:#555;font-size:12px;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px}th,td{border:1px solid #999;padding:4px;vertical-align:top}
+th{background:#eee;font-size:11px}td.r{width:84px;font-weight:700;background:#f6f6f6}td{height:46px}
+.o{background:#dbeafe;border-radius:3px;padding:1px 3px;margin-bottom:2px}.d{color:#c2410c;margin-bottom:2px}.h{background:#ffedd5;border-radius:3px;padding:1px 3px;margin-bottom:2px}
+.np{margin-top:14px;text-align:center}@media print{.np{display:none}}
+</style></head><body>
+<h1>${esc(settings.hotelName || "Hôtel")} — Planning des chambres</h1>
+<div class="sub">Du ${esc(dl(days[0]))} au ${esc(dl(days[nDays - 1]))} · arrivée ${esc(settings.checkIn)} · départ ${esc(settings.checkOut)}${todo.length ? " · 🧹 À nettoyer : " + esc(todo.join(", ")) : ""}</div>
+<table><tr><th style="width:84px">Chambre</th>${days.map((d) => `<th>${esc(dl(d))}</th>`).join("")}</tr>
+${act.map((r) => `<tr><td class="r">${esc(r.name)}</td>${days.map((d) => `<td>${cell(r, d)}</td>`).join("")}</tr>`).join("")}</table>
+<div class="np"><button onclick="window.print()" style="font-size:15px;padding:10px 22px">🖨 Imprimer / Enregistrer en PDF</button></div>
+<script>setTimeout(function(){window.print()},400)</script></body></html>`);
+  w.document.close();
+  return true;
+}
+
 /* ───────────── Reçu / facture imprimable ───────────── */
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export function printReceipt(b, room, settings) {
@@ -576,7 +642,7 @@ ${pays.length ? `<table><tr><th>PAIEMENTS REÇUS</th><th>MODE</th><th class="r">
 }
 
 /* ───────────── Actions rapides sur une réservation ───────────── */
-export function QuickModal({ b, rooms, settings, onPatch, onEdit, onClose, onDelete, canDelete, toast }) {
+export function QuickModal({ b, rooms, settings, onPatch, onEdit, onClose, onDelete, canDelete, onDuplicate, toast }) {
   const roomName = rooms.find((r) => r.id === b.roomId)?.name || b.roomName;
   const st = STATUS[b.status] || STATUS.reserved;
   const rest = Math.max(0, (b.total || 0) - (b.paid || 0));
@@ -617,6 +683,11 @@ export function QuickModal({ b, rooms, settings, onPatch, onEdit, onClose, onDel
         <div style={{ display: "flex", gap: 10 }}>
           <button className="btn" style={{ flex: 1, background: "var(--hb-line)", color: "#64748b", padding: 12, border: "1px solid var(--hb-line2)" }} onClick={onClose}>Fermer</button>
           <button className="btn" style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 12 }} onClick={() => onEdit(b)}>✏️ Modifier les détails</button>
+        </div>
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          {b.kind === "night" && b.status !== "cancelled" && <button className="btn" style={{ flex: 1, background: "var(--hb-line)", color: "var(--hb-tx)", border: "1px solid var(--hb-line2)", padding: 11, fontSize: 13 }}
+            onClick={() => onPatch(b.id, (cur) => extendPatch(cur, rooms.find((r) => r.id === cur.roomId), settings || {}, 1), `${roomName} : séjour prolongé d'1 nuit`)}>➕ Prolonger d'1 nuit</button>}
+          <button className="btn" style={{ flex: 1, background: "var(--hb-line)", color: "var(--hb-tx)", border: "1px solid var(--hb-line2)", padding: 11, fontSize: 13 }} onClick={() => onDuplicate(b)}>📋 Dupliquer</button>
         </div>
         <button className="btn" style={{ width: "100%", marginTop: 10, background: "var(--hb-line)", color: "var(--hb-tx)", border: "1px solid var(--hb-line2)", padding: 11, fontSize: 13 }}
           onClick={() => { if (!printReceipt(b, rooms.find((r) => r.id === b.roomId), settings || {})) toast && toast("Autorise les pop-ups pour imprimer le reçu", "err"); }}>🧾 Reçu / facture (imprimer ou PDF)</button>
