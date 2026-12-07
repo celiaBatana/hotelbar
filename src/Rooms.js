@@ -17,6 +17,8 @@ export const STATUS = {
   cancelled: { label: "Annulée",   color: "#ef4444" },
 };
 export const canHour = (r) => !!r && (r.hourly !== undefined ? !!r.hourly : (r.priceHour || 0) > 0);
+export const NEXT = { reserved: "in", in: "done" };
+const ICON = { reserved: "🕒", in: "🛎", done: "🏁", cancelled: "✕" };
 const PAY_MODES = ["Espèces", "Mobile money", "Carte", "Virement"];
 const money = (n) => Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " FCFA";
 const fmtDay = (s) => parseD(s).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
@@ -53,7 +55,7 @@ export function nightsInMonth(bookings, month) {
 /* ───────────── Planning ───────────── */
 const CW = 64, LW = 150, RH = 54;
 
-export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onNew, onEdit, onDay }) {
+export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onNew, onEdit, onDay, onAdvance }) {
   const N = 14;
   const [start, setStart] = useState(() => addDays(todayStr(), -1));
   const days = Array.from({ length: N }, (_, i) => addDays(start, i));
@@ -160,11 +162,15 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                       const rest = (b.total || 0) - (b.paid || 0);
                       return (
                         <div key={b.id} onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s) · ${rest > 0 ? "reste " + money(rest) : "payé"}`}
-                          style={{ position: "absolute", left: left + 2, width: right - left - 4, top: 5, height: RH - 10, borderRadius: 12, background: `linear-gradient(135deg,${col}55,${col}30)`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 10px", display: "flex", flexDirection: "column", justifyContent: "center", overflow: "hidden", zIndex: 2, whiteSpace: "nowrap", boxShadow: `0 4px 14px -6px ${col}` }}>
-                          <div style={{ fontSize: 13, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</div>
-                          <div style={{ fontSize: 10, opacity: .85, overflow: "hidden", textOverflow: "ellipsis" }}>
-                            {b.nights} nuit{b.nights > 1 ? "s" : ""}{b.breakfast ? " · 🍳" : ""}{rest <= 0 && b.total > 0 ? " · ✓ payé" : rest > 0 ? " · reste à payer" : ""}
+                          style={{ position: "absolute", left: left + 2, width: right - left - 4, top: 5, height: RH - 10, borderRadius: 12, background: `linear-gradient(135deg,${col}55,${col}30)`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 6px 0 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, overflow: "hidden", zIndex: 2, whiteSpace: "nowrap", boxShadow: `0 4px 14px -6px ${col}` }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 13, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</div>
+                            <div style={{ fontSize: 10, opacity: .85, overflow: "hidden", textOverflow: "ellipsis" }}>
+                              {b.nights} nuit{b.nights > 1 ? "s" : ""}{b.breakfast ? " · 🍳" : ""}{rest <= 0 && b.total > 0 ? " · ✓ payé" : rest > 0 ? " · reste à payer" : ""}
+                            </div>
                           </div>
+                          <button onClick={(e) => { e.stopPropagation(); onAdvance(b); }} title={NEXT[b.status] ? `${STATUS[b.status].label} → passer à « ${STATUS[NEXT[b.status]].label} »` : STATUS[b.status].label}
+                            style={{ flexShrink: 0, width: 30, height: 30, borderRadius: 9, border: `1.5px solid ${col}`, background: "rgba(0,0,0,.3)", color: "#fff", fontSize: 15, cursor: NEXT[b.status] ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>{ICON[b.status]}</button>
                         </div>
                       );
                     })}
@@ -192,6 +198,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                     </div>
                   </div>
                   <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
+                  {NEXT[b.status] && <button className="btn" onClick={(e) => { e.stopPropagation(); onAdvance(b); }} style={{ background: "#1e1e35", color: STATUS[NEXT[b.status]].color, border: `1px solid ${STATUS[NEXT[b.status]].color}60`, padding: "6px 12px", fontSize: 12 }}>→ {STATUS[NEXT[b.status]].label}</button>}
                   <div style={{ textAlign: "right", minWidth: 120 }}>
                     <div style={{ fontWeight: 800, color: "#4ade80" }}>{money(b.total)}</div>
                     <div style={{ fontSize: 11, color: rest > 0 ? "#fb923c" : "#475569" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</div>
@@ -207,7 +214,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
 }
 
 /* ───────────── Liste d'un jour pour une chambre ───────────── */
-export function DayModal({ day, rooms, bookings, onEdit, onNew, onClose }) {
+export function DayModal({ day, rooms, bookings, onEdit, onNew, onClose, onAdvance }) {
   const room = rooms.find((r) => r.id === day.roomId);
   const rows = bookings.filter((b) => b.roomId === day.roomId && b.status !== "cancelled" && b.start.slice(0, 10) <= day.date && b.end.slice(0, 10) >= day.date)
     .sort((a, b) => a.start.localeCompare(b.start));
@@ -221,7 +228,11 @@ export function DayModal({ day, rooms, bookings, onEdit, onNew, onClose }) {
             <div key={b.id} onClick={() => onEdit(b)} style={{ background: "#1a1a2e", border: "1px solid #1e1e35", borderRadius: 12, padding: "11px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 10 }}>
               <div><div style={{ fontWeight: 700, fontSize: 14 }}>{b.guest}</div>
                 <div style={{ fontSize: 12, color: "#475569" }}>{b.kind === "hour" ? `⏱ ${hhmm(b.start)}–${hhmm(b.end)}` : `🌙 ${fmtDay(b.start)} → ${fmtDay(b.end)}`}</div></div>
-              <div style={{ fontWeight: 800, color: "#4ade80" }}>{money(b.total)}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ fontWeight: 800, color: "#4ade80" }}>{money(b.total)}</div>
+                <button onClick={(e) => { e.stopPropagation(); onAdvance(b); }} title={NEXT[b.status] ? `Passer à « ${STATUS[NEXT[b.status]].label} »` : STATUS[b.status].label}
+                  style={{ width: 32, height: 32, borderRadius: 9, border: `1.5px solid ${STATUS[b.status].color}`, background: "rgba(0,0,0,.25)", color: "#fff", fontSize: 15, cursor: NEXT[b.status] ? "pointer" : "default", padding: 0 }}>{ICON[b.status]}</button>
+              </div>
             </div>
           ))}
         </div>

@@ -82,8 +82,8 @@ function Main({ me }) {
   const [restockCost, setRestockCost] = useState("");
   useEffect(()=>{ setRestockCost(""); },[restockModal]);
 
-  const toast$ = (msg, type="ok", undo=null) => {
-    setToast({msg,type,undo});
+  const toast$ = (msg, type="ok", undo=null, actionLabel="↶ Annuler") => {
+    setToast({msg,type,undo,actionLabel});
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(()=>setToast(null), undo?6000:3000);
   };
@@ -260,8 +260,16 @@ function Main({ me }) {
     const nb = lat.map(x=>x.id===id?{...x,...patch,updatedBy:me.name||me.email}:x);
     setBookings(nb); await dbSet("bookings",nb);
     logAction("Réservation",`${label} — ${cur.guest}`);
-    toast$(`✓ ${label}`);
+    const restLeft = Math.max(0,(cur.total||0)-(patch.paid??cur.paid??0));
+    if (patch.status==="done" && restLeft>0) toast$(`🏁 ${label} — reste ${fmtEur(restLeft)}`,"warn",()=>handleQuickPatch(id,{paid:cur.total},`${cur.roomName} : solde encaissé`),"💰 Encaisser");
+    else toast$(`✓ ${label}`);
     if (patch.status) setQuickModal(null);
+  };
+  const handleAdvance = (b) => {
+    const next = {reserved:"in",in:"done"}[b.status];
+    if (!next) { toast$("Réservation déjà terminée","warn"); return; }
+    const lbl = {in:"arrivé(e)",done:"terminée"}[next];
+    handleQuickPatch(b.id,{status:next},`${rooms.find(r=>r.id===b.roomId)?.name||b.roomName} : ${lbl}`);
   };
 
   const undoSale = async (sale) => {
@@ -477,7 +485,7 @@ function Main({ me }) {
     <div style={{background:"#0f0f17",minHeight:"100vh",fontFamily:"'Plus Jakarta Sans',sans-serif",color:"#e2e8f0"}}>
       <style>{CSS}</style>
 
-      {toast&&<div className="toast" style={{background:toast.type==="err"?"#ef4444":toast.type==="warn"?"#f59e0b":"#22c55e",color:"#fff"}}><span>{toast.type==="err"?"✕":toast.type==="warn"?"⚠":"✓"}</span>{toast.msg}{toast.undo&&<button className="btn" onClick={()=>{toast.undo();setToast(null);}} style={{marginLeft:8,background:"rgba(0,0,0,.28)",color:"#fff",padding:"5px 12px",fontSize:12}}>↶ Annuler</button>}</div>}
+      {toast&&<div className="toast" style={{background:toast.type==="err"?"#ef4444":toast.type==="warn"?"#f59e0b":"#22c55e",color:"#fff"}}><span>{toast.type==="err"?"✕":toast.type==="warn"?"⚠":"✓"}</span>{toast.msg}{toast.undo&&<button className="btn" onClick={()=>{toast.undo();setToast(null);}} style={{marginLeft:8,background:"rgba(0,0,0,.28)",color:"#fff",padding:"5px 12px",fontSize:12}}>{toast.actionLabel||"↶ Annuler"}</button>}</div>}
 
       {menuOpen&&<div className="drawer-bg" onClick={()=>setMenuOpen(false)}/>}
       <div className="app-shell" style={{display:"flex",minHeight:"100vh"}}>
@@ -1123,7 +1131,7 @@ function Main({ me }) {
           {/* ══ CHAMBRES ══ */}
           {view==="planning"&&canBook&&(
             <PlanningView rooms={rooms} settings={roomSettings} bookings={bookings} isAdmin={isAdmin}
-              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openQuickBooking}
+              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openQuickBooking} onAdvance={handleAdvance}
               onDay={(roomId,date)=>setDayModal({roomId,date})}/>
           )}
 
@@ -1501,7 +1509,7 @@ function Main({ me }) {
 
       {roomsModal&&isAdmin&&<RoomsConfigModal rooms={rooms} settings={roomSettings} bookings={bookings} onSave={handleSaveRooms} onClose={()=>setRoomsModal(false)} toast={toast$}/>}
       {quickModal&&canBook&&(()=>{ const qb=bookings.find(x=>x.id===quickModal); return qb?<QuickModal b={qb} rooms={rooms} onPatch={handleQuickPatch} onEdit={openEditBooking} onClose={()=>setQuickModal(null)}/>:null; })()}
-      {dayModal&&canBook&&<DayModal day={dayModal} rooms={rooms} bookings={bookings} onEdit={openQuickBooking} onNew={openBooking} onClose={()=>setDayModal(null)}/>}
+      {dayModal&&canBook&&<DayModal day={dayModal} rooms={rooms} bookings={bookings} onAdvance={handleAdvance} onEdit={openQuickBooking} onNew={openBooking} onClose={()=>setDayModal(null)}/>}
       {bookingModal&&canBook&&<BookingModal key={bookingModal.id||"new"} draft={bookingModal} rooms={rooms} settings={roomSettings} canDelete={isAdmin}
         onSave={handleSaveBooking} onDelete={handleDeleteBooking} onClose={()=>setBookingModal(null)} toast={toast$}/>}
       {usersModal&&isAdmin&&<UsersModal me={me} onClose={()=>setUsersModal(false)} toast={toast$}/>}
