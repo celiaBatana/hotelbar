@@ -131,7 +131,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
             {active.map((r) => {
               const rb = live.filter((b) => b.roomId === r.id);
               return (
-                <div key={r.id} style={{ display: "flex", borderBottom: "1px solid #1e1e3540" }}>
+                <div key={r.id} style={{ display: "flex", borderBottom: "1px solid #26264a" }}>
                   <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "#15152a", padding: "8px 14px", display: "flex", flexDirection: "column", justifyContent: "center", height: RH }}>
                     <div style={{ fontWeight: 800, fontSize: 14 }}>{r.name}</div>
                     <div style={{ fontSize: 10, color: "#475569" }}>{r.type || "Chambre"} · {money(r.priceNight).replace(",00", "")}</div>
@@ -142,7 +142,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                       const hrs = rb.filter((b) => b.kind === "hour" && b.start.slice(0, 10) === d);
                       return (
                         <div key={d} className="pl-cell" onClick={() => onNew({ roomId: r.id, date: d })}
-                          style={{ width: CW, height: RH, flexShrink: 0, borderLeft: "1px solid #1e1e3560", background: d === today ? "rgba(129,140,248,.06)" : "transparent", cursor: "pointer", position: "relative" }}>
+                          style={{ width: CW, height: RH, flexShrink: 0, borderLeft: "1px solid #26264a", background: d === today ? "rgba(129,140,248,.08)" : ([0, 6].includes(parseD(d).getDay()) ? "rgba(255,255,255,.015)" : "transparent"), cursor: "pointer", position: "relative" }}>
                           {hrs.length > 0 && (
                             <div onClick={(e) => { e.stopPropagation(); onDay(r.id, d); }} title={hrs.map((b) => `${hhmm(b.start)}–${hhmm(b.end)} ${b.guest}`).join("\n")}
                               style={{ position: "absolute", left: 3, right: 3, bottom: 3, height: 17, borderRadius: 6, background: "rgba(251,146,60,.2)", border: "1px solid rgba(251,146,60,.5)", color: "#fb923c", fontSize: 10, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 2 }}>
@@ -154,16 +154,17 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                     })}
                     {rb.filter((b) => b.kind === "night").map((b) => {
                       const a = diffDays(b.start.slice(0, 10), start), z = diffDays(b.end.slice(0, 10), start);
-                      const left = a < 0 ? 0 : (a + 0.5) * CW;
-                      const right = z > N ? N * CW : (z + 0.5) * CW;
-                      if (right - left <= 4 || a >= N || z < 0) return null;
+                      if (a >= N || z <= 0) return null;
+                      const left = Math.max(a, 0) * CW, right = Math.min(z, N) * CW;
                       const col = STATUS[b.status]?.color || "#818cf8";
+                      const rest = (b.total || 0) - (b.paid || 0);
                       return (
-                        <div key={b.id} onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s)`}
-                          style={{ position: "absolute", left: left + 1, width: right - left - 2, top: 6, height: RH - 22 - 0, borderRadius: 10, background: `${col}30`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 9px", display: "flex", alignItems: "center", gap: 6, overflow: "hidden", zIndex: 2, whiteSpace: "nowrap", fontSize: 12, fontWeight: 700 }}>
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</span>
-                          {b.breakfast && <span title="Petit-déj">🍳</span>}
-                          {b.paid >= b.total && b.total > 0 && <span title="Payé">✓</span>}
+                        <div key={b.id} onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s) · ${rest > 0 ? "reste " + money(rest) : "payé"}`}
+                          style={{ position: "absolute", left: left + 2, width: right - left - 4, top: 5, height: RH - 10, borderRadius: 12, background: `linear-gradient(135deg,${col}55,${col}30)`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 10px", display: "flex", flexDirection: "column", justifyContent: "center", overflow: "hidden", zIndex: 2, whiteSpace: "nowrap", boxShadow: `0 4px 14px -6px ${col}` }}>
+                          <div style={{ fontSize: 13, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</div>
+                          <div style={{ fontSize: 10, opacity: .85, overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {b.nights} nuit{b.nights > 1 ? "s" : ""}{b.breakfast ? " · 🍳" : ""}{rest <= 0 && b.total > 0 ? " · ✓ payé" : rest > 0 ? " · reste à payer" : ""}
+                          </div>
                         </div>
                       );
                     })}
