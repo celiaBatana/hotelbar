@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { dbGet, dbSet, dbListen, watchAuth, getProfile, logout, waitPending } from "./firebase";
 import CSS from "./styles";
 import { LoginScreen, UsersModal, roleMeta } from "./Auth";
-import { PlanningView, BookingModal, DayModal, RoomsConfigModal, DEFAULT_SETTINGS, findConflict, nightsInMonth } from "./Rooms";
+import { PlanningView, BookingModal, DayModal, RoomsConfigModal, QuickModal, RoomSalesView, DEFAULT_SETTINGS, findConflict, nightsInMonth } from "./Rooms";
 
 const INITIAL_CATEGORIES = [
   { id: "soft",   name: "Soft",   color: "#38bdf8", icon: "🥤" },
@@ -34,6 +34,7 @@ function Main({ me }) {
   const [bookingModal, setBookingModal] = useState(null);
   const [dayModal, setDayModal] = useState(null);
   const [roomsModal, setRoomsModal] = useState(false);
+  const [quickModal, setQuickModal] = useState(null);
   const [usersModal, setUsersModal] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [products,   setProducts]   = useState(INITIAL_PRODUCTS);
@@ -244,7 +245,24 @@ function Main({ me }) {
     setRoomsModal(false); toast$("Chambres enregistrées !");
   };
   const openBooking = (prefill) => { setDayModal(null); setBookingModal(prefill); };
-  const openEditBooking = (b) => { setDayModal(null); setBookingModal({...b, manualTotal:null}); };
+  const openEditBooking = (b) => { setDayModal(null); setQuickModal(null); setBookingModal({...b, manualTotal:null}); };
+  const openQuickBooking = (b) => { setDayModal(null); setQuickModal(b.id); };
+  const handleQuickPatch = async (id, patch, label) => {
+    if (!canBook) return;
+    if (patch.status==="cancelled" && !window.confirm("Annuler cette réservation ?")) return;
+    const lat = await dbGet("bookings")||bookings;
+    const cur = lat.find(x=>x.id===id);
+    if (!cur) return;
+    if (cur.status==="cancelled" && patch.status && patch.status!=="cancelled") {
+      const c = findConflict(lat,{...cur,...patch});
+      if (c) { toast$(`Chambre déjà prise par ${c.guest} sur ces dates`,"err"); return; }
+    }
+    const nb = lat.map(x=>x.id===id?{...x,...patch,updatedBy:me.name||me.email}:x);
+    setBookings(nb); await dbSet("bookings",nb);
+    logAction("Réservation",`${label} — ${cur.guest}`);
+    toast$(`✓ ${label}`);
+    if (patch.status) setQuickModal(null);
+  };
 
   const undoSale = async (sale) => {
     const latest = await dbGet("products")||products;
@@ -463,7 +481,7 @@ function Main({ me }) {
             <div style={{width:38,height:38,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>🏨</div>
             <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:10,color:"#334155",letterSpacing:1}}>PRO</div></div>
           </div>
-          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"]]:[]),...(isAdmin?[["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
+          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"]]:[]),...(isAdmin?[["roomsales","💰","Ventes chambres"],["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
             <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>{setView(v);setMenuOpen(false);}}>
               <span className="sb-ic" style={{fontSize:16}}>{ic}</span>{lb}
               {v==="stock"&&isAdmin&&lowStock.length>0&&<span className="nav-badge" style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
@@ -549,7 +567,7 @@ function Main({ me }) {
                     {label:"Bénéfice",val:fmtEur(monthProfit),sub:monthProfit>=0?"bar + chambres − dépenses ✓":"Dépenses supérieures aux ventes",color:monthProfit>=0?"#4ade80":"#ef4444",icon:"📈"},
                     {label:"Occupation",val:occPct==null?"—":`${occPct}%`,sub:occPct==null?"Aucune chambre configurée":`${nightsInMonth(bookings,dashMonth)} nuit(s) sur ${activeRooms*dimMonth}`,color:"#a78bfa",icon:"🏨"},
                   ].map((k,i)=>(
-                    <div key={i} className="stat" style={{"--c":k.color,cursor:i===1?"pointer":"default"}} onClick={i===1?()=>{setDepMonth(dashMonth);setView("depenses");}:i===0||i===3?()=>setView("planning"):undefined}>
+                    <div key={i} className="stat" style={{"--c":k.color,cursor:[0,1,3].includes(i)?"pointer":"default"}} onClick={i===1?()=>{setDepMonth(dashMonth);setView("depenses");}:i===0?()=>setView("roomsales"):i===3?()=>setView("planning"):undefined}>
                       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
                         <span style={{fontSize:22}}>{k.icon}</span>
                         <span style={{fontSize:10,color:"#334155",fontWeight:700,letterSpacing:1}}>{k.label.toUpperCase()}</span>
@@ -1071,9 +1089,11 @@ function Main({ me }) {
           {/* ══ CHAMBRES ══ */}
           {view==="planning"&&canBook&&(
             <PlanningView rooms={rooms} settings={roomSettings} bookings={bookings} isAdmin={isAdmin}
-              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openEditBooking}
+              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openQuickBooking}
               onDay={(roomId,date)=>setDayModal({roomId,date})}/>
           )}
+
+          {view==="roomsales"&&isAdmin&&<RoomSalesView rooms={rooms} bookings={bookings} onQuick={openQuickBooking} toast={toast$}/>}
 
           {/* ══ DÉPENSES ══ */}
           {view==="depenses"&&isAdmin&&(
@@ -1446,7 +1466,8 @@ function Main({ me }) {
       )}
 
       {roomsModal&&isAdmin&&<RoomsConfigModal rooms={rooms} settings={roomSettings} bookings={bookings} onSave={handleSaveRooms} onClose={()=>setRoomsModal(false)} toast={toast$}/>}
-      {dayModal&&canBook&&<DayModal day={dayModal} rooms={rooms} bookings={bookings} onEdit={openEditBooking} onNew={openBooking} onClose={()=>setDayModal(null)}/>}
+      {quickModal&&canBook&&(()=>{ const qb=bookings.find(x=>x.id===quickModal); return qb?<QuickModal b={qb} rooms={rooms} onPatch={handleQuickPatch} onEdit={openEditBooking} onClose={()=>setQuickModal(null)}/>:null; })()}
+      {dayModal&&canBook&&<DayModal day={dayModal} rooms={rooms} bookings={bookings} onEdit={openQuickBooking} onNew={openBooking} onClose={()=>setDayModal(null)}/>}
       {bookingModal&&canBook&&<BookingModal key={bookingModal.id||"new"} draft={bookingModal} rooms={rooms} settings={roomSettings} canDelete={isAdmin}
         onSave={handleSaveBooking} onDelete={handleDeleteBooking} onClose={()=>setBookingModal(null)} toast={toast$}/>}
       {usersModal&&isAdmin&&<UsersModal me={me} onClose={()=>setUsersModal(false)} toast={toast$}/>}
