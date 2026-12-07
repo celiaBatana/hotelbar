@@ -235,7 +235,11 @@ function Main({ me }) {
   const handleSaveRooms = async (list, st) => {
     if (!isAdmin) return;
     setRooms(list); setRoomSettings(st);
-    await Promise.all([dbSet("rooms",list),dbSet("roomSettings",st)]);
+    const latB = await dbGet("bookings")||bookings;
+    const nameOf = Object.fromEntries(list.map(r=>[r.id,r.name]));
+    const nb = latB.map(b=>nameOf[b.roomId]&&nameOf[b.roomId]!==b.roomName?{...b,roomName:nameOf[b.roomId]}:b);
+    setBookings(nb);
+    await Promise.all([dbSet("rooms",list),dbSet("roomSettings",st),dbSet("bookings",nb)]);
     logAction("Chambres modifiées",`${list.length} chambre(s) — arrivée ${st.checkIn}, départ ${st.checkOut}`);
     setRoomsModal(false); toast$("Chambres enregistrées !");
   };

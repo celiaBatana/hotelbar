@@ -181,7 +181,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
               const st = STATUS[b.status] || STATUS.reserved, rest = (b.total || 0) - (b.paid || 0);
               return (
                 <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 16px", borderTop: i ? "1px solid #1e1e3540" : "none", flexWrap: "wrap", cursor: "pointer", opacity: b.status === "cancelled" ? .5 : 1 }}>
-                  <div style={{ width: 70, fontWeight: 800, fontSize: 14 }}>{b.roomName}</div>
+                  <div style={{ width: 70, fontWeight: 800, fontSize: 14 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</div>
                   <div style={{ flex: 1, minWidth: 150 }}>
                     <div style={{ fontWeight: 700, fontSize: 13 }}>{b.guest}{b.breakfast ? " 🍳" : ""}</div>
                     <div style={{ fontSize: 12, color: "#475569" }}>
