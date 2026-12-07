@@ -32,7 +32,7 @@ export const roleMeta = (role) => role === "admin"
 const Logo = () => (
   <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:26}}>
     <div style={{width:46,height:46,borderRadius:14,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,boxShadow:"0 6px 24px rgba(99,102,241,.35)"}}>🏨</div>
-    <div><div style={{fontWeight:800,fontSize:20,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:11,color:"#475569",letterSpacing:1.5}}>PRO</div></div>
+    <div><div style={{fontWeight:800,fontSize:20,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:11,color:"var(--hb-tx4)",letterSpacing:1.5}}>PRO</div></div>
   </div>
 );
 
@@ -73,12 +73,12 @@ export function LoginScreen({ notice }) {
   };
 
   return (
-    <div className="login-wrap" style={{fontFamily:"'Plus Jakarta Sans',sans-serif",color:"#e2e8f0"}}>
+    <div className="login-wrap" style={{fontFamily:"'Plus Jakarta Sans',sans-serif",color:"var(--hb-tx)"}}>
       <style>{CSS}</style>
       <form className="card m-in" onSubmit={submit} style={{padding:34,width:400,maxWidth:"100%"}}>
         <Logo/>
         <h1 style={{fontSize:21,fontWeight:800,marginBottom:4}}>{mode==="setup"?"Créer le compte administrateur":"Connexion"}</h1>
-        <p style={{color:"#475569",fontSize:13,marginBottom:22}}>
+        <p style={{color:"var(--hb-tx4)",fontSize:13,marginBottom:22}}>
           {mode==="setup"?"Première utilisation : ce compte pourra tout gérer et créer les accès de l'équipe.":"Connecte-toi pour accéder au bar."}
         </p>
         <div style={{display:"grid",gap:14}}>
@@ -156,17 +156,17 @@ export function UsersModal({ me, onClose, toast }) {
     <div className="modal-bg" onClick={onClose}>
       <div className="card m-in modal-card" style={{padding:32,width:540,maxWidth:"100%",maxHeight:"88vh",overflowY:"auto"}} onClick={e=>e.stopPropagation()}>
         <h2 style={{fontWeight:800,fontSize:20,marginBottom:6}}>👥 Équipe & accès</h2>
-        <p style={{color:"#475569",fontSize:13,marginBottom:22}}>
+        <p style={{color:"var(--hb-tx4)",fontSize:13,marginBottom:22}}>
           <b style={{color:"#fbbf24"}}>Vendeur</b> : ventes uniquement. <b style={{color:"#4ade80"}}>Réception</b> : ventes + chambres et réservations. <b style={{color:"#818cf8"}}>Admin</b> : accès complet.
         </p>
 
         <div style={{display:"grid",gap:8,marginBottom:26}}>
-          {users===null&&<div style={{color:"#475569",fontSize:13}}>Chargement…</div>}
+          {users===null&&<div style={{color:"var(--hb-tx4)",fontSize:13}}>Chargement…</div>}
           {users&&users.map(u=>(
-            <div key={u.uid} style={{background:"#1a1a2e",border:"1px solid #1e1e35",borderRadius:12,padding:"12px 14px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+            <div key={u.uid} style={{background:"var(--hb-input)",border:"1px solid var(--hb-line)",borderRadius:12,padding:"12px 14px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
               <div style={{flex:1,minWidth:150}}>
-                <div style={{fontWeight:700,fontSize:14}}>{u.name||"—"} {u.uid===me.uid&&<span style={{color:"#475569",fontWeight:400,fontSize:12}}>(toi)</span>}</div>
-                <div style={{fontSize:12,color:"#475569",wordBreak:"break-all"}}>{u.email}</div>
+                <div style={{fontWeight:700,fontSize:14}}>{u.name||"—"} {u.uid===me.uid&&<span style={{color:"var(--hb-tx4)",fontWeight:400,fontSize:12}}>(toi)</span>}</div>
+                <div style={{fontSize:12,color:"var(--hb-tx4)",wordBreak:"break-all"}}>{u.email}</div>
               </div>
               {u.uid===me.uid
                 ?<span className="role-pill" style={{background:roleMeta(u.role).bg,color:roleMeta(u.role).fg}}>{roleMeta(u.role).label}</span>
@@ -180,7 +180,7 @@ export function UsersModal({ me, onClose, toast }) {
           ))}
         </div>
 
-        <div style={{background:"#1a1a2e",border:"1px solid #2d2d45",borderRadius:14,padding:20}}>
+        <div style={{background:"var(--hb-input)",border:"1px solid var(--hb-line2)",borderRadius:14,padding:20}}>
           <h3 style={{fontWeight:700,fontSize:14,marginBottom:14,color:"#818cf8"}}>+ Ajouter une personne</h3>
           <div style={{display:"grid",gap:12}}>
             <div><label className="lbl">NOM</label><input className="input" value={f.name} onChange={e=>setF(x=>({...x,name:e.target.value}))} placeholder="Ex: Awa"/></div>
@@ -197,7 +197,7 @@ export function UsersModal({ me, onClose, toast }) {
             {busy?"⏳ Création…":"Créer l'accès"}
           </button>
         </div>
-        <button className="btn" style={{width:"100%",background:"#1e1e35",color:"#64748b",padding:12,marginTop:14,border:"1px solid #2d2d45"}} onClick={onClose}>Fermer</button>
+        <button className="btn" style={{width:"100%",background:"var(--hb-line)",color:"#64748b",padding:12,marginTop:14,border:"1px solid var(--hb-line2)"}} onClick={onClose}>Fermer</button>
       </div>
     </div>
   );

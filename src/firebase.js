@@ -37,6 +37,10 @@ const reportWriteError = (e) => {
     : "Enregistrement impossible, vérifie ta connexion");
 };
 
+/** Hors-ligne : l'écriture est mise en file d'attente par Firestore et envoyée au retour du réseau.
+    On n'attend la confirmation du serveur que 2 s, pour ne jamais bloquer l'écran. */
+const settle = (p) => Promise.race([p.catch((e) => { reportWriteError(e); }), new Promise((r) => setTimeout(r, 2000))]);
+
 // ── Stockage « un document par élément » ─────────────────────────────────────
 // Produits, ventes et réservations sont chacun dans leur propre document (collections hb_*).
 // Les autres données (catégories, dépenses, chambres…) restent dans de petits documents « hotelbar/… ».
@@ -65,8 +69,10 @@ export const isListMode = () => listMode;
 
 /** Détermine le mode de stockage ; l'admin déclenche la migration si besoin. */
 export async function initStorage(isAdmin) {
-  let done = false;
-  try { const s = await getDoc(doc(db, "hotelbar_meta", "migration")); done = s.exists() && !!s.data().done; } catch {}
+  let done = false, known = false;
+  try { const s = await getDoc(doc(db, "hotelbar_meta", "migration")); done = s.exists() && !!s.data().done; known = true; } catch {}
+  // Sans réseau au démarrage : on réutilise le dernier mode connu de cet appareil
+  try { if (known) localStorage.setItem("hb_listmode", done ? "1" : "0"); else done = localStorage.getItem("hb_listmode") === "1"; } catch {}
   let migrationError = null;
   if (!done && isAdmin) {
     try { await migrateToCollections(); done = true; }
@@ -131,13 +137,13 @@ export async function dbSet(name, value) {
       for (let i = 0; i < all.length; i += 400) {
         const batch = writeBatch(db);
         all.slice(i, i + 400).forEach((o) => { if (o.del) batch.delete(o.ref); else if (o.incr) batch.update(o.ref, o.incr); else batch.set(o.ref, o.c); });
-        await batch.commit();
+        await settle(batch.commit());
       }
       ops.forEach((o) => st.set(o.k, { json: o.json, item: o.c }));
       removed.forEach((k) => st.delete(k));
       return;
     }
-    await setDoc(doc(db, "hotelbar", name), { value });
+    await settle(setDoc(doc(db, "hotelbar", name), { value }));
   } catch (e) { reportWriteError(e); }
 }
 

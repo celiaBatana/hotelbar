@@ -9,7 +9,7 @@ export const diffDays = (a, b) => Math.round((parseD(a) - parseD(b)) / 86400000)
 export const todayStr = () => dstr(new Date());
 export const nowLocal = () => { const n = new Date(); return `${dstr(n)}T${pad(n.getHours())}:${pad(n.getMinutes())}`; };
 
-export const DEFAULT_SETTINGS = { checkIn: "14:00", checkOut: "12:00", breakfastPrice: 0 };
+export const DEFAULT_SETTINGS = { checkIn: "14:00", checkOut: "12:00", breakfastPrice: 0, hotelName: "", hotelInfo: "" };
 export const STATUS = {
   reserved:  { label: "Réservée",  color: "#818cf8" },
   in:        { label: "Arrivé",    color: "#4ade80" },
@@ -96,10 +96,10 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.5px", marginBottom: 4 }}>Chambres</h1>
-          <p style={{ color: "#475569", fontSize: 14 }}>{active.length} chambre(s) · arrivée {settings.checkIn} · départ {settings.checkOut}</p>
+          <p style={{ color: "var(--hb-tx4)", fontSize: 14 }}>{active.length} chambre(s) · arrivée {settings.checkIn} · départ {settings.checkOut}</p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {isAdmin && <button className="btn" style={{ background: "#1e1e35", color: "#94a3b8", border: "1px solid #2d2d45", padding: "10px 16px", fontSize: 13 }} onClick={onConfig}>⚙️ Chambres & tarifs</button>}
+          {isAdmin && <button className="btn" style={{ background: "var(--hb-line)", color: "var(--hb-tx2)", border: "1px solid var(--hb-line2)", padding: "10px 16px", fontSize: 13 }} onClick={onConfig}>⚙️ Chambres & tarifs</button>}
           {active.length > 0 && <button className="btn" style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: "11px 22px", fontSize: 14, boxShadow: "0 4px 20px rgba(99,102,241,.3)" }} onClick={() => onNew({})}>+ Réservation</button>}
         </div>
       </div>
@@ -107,14 +107,14 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
       {active.length === 0 ? (
         <div className="card" style={{ padding: 48, textAlign: "center" }}>
           <div style={{ fontSize: 46, marginBottom: 10 }}>🛏️</div>
-          <p style={{ color: "#475569", marginBottom: 16 }}>{isAdmin ? "Aucune chambre pour l'instant. Ajoute tes chambres et leurs tarifs." : "Aucune chambre configurée : demande à l'administrateur."}</p>
+          <p style={{ color: "var(--hb-tx4)", marginBottom: 16 }}>{isAdmin ? "Aucune chambre pour l'instant. Ajoute tes chambres et leurs tarifs." : "Aucune chambre configurée : demande à l'administrateur."}</p>
           {isAdmin && <button className="btn" style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: "11px 22px", fontSize: 14 }} onClick={onConfig}>Configurer les chambres</button>}
         </div>
       ) : (<>
         <div className="three-col" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 14, marginBottom: 20 }}>
           {[["Occupées maintenant", `${new Set(inHouse.map((b) => b.roomId)).size} / ${active.length}`, "#4ade80"], ["Arrivées aujourd'hui", arrivals.length, "#818cf8"], ["Départs aujourd'hui", departures.length, "#fb923c"]].map(([l, v, c]) => (
             <div key={l} className="stat" style={{ padding: 16, "--c": c }}>
-              <div style={{ fontSize: 10, color: "#334155", fontWeight: 700, letterSpacing: 1, marginBottom: 8 }}>{l.toUpperCase()}</div>
+              <div style={{ fontSize: 10, color: "var(--hb-tx5)", fontWeight: 700, letterSpacing: 1, marginBottom: 8 }}>{l.toUpperCase()}</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: c }}>{v}</div>
             </div>
           ))}
@@ -129,10 +129,10 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                 {list.sort((a, b) => a[k].localeCompare(b[k])).map((b) => {
                   const rest = Math.max(0, (b.total || 0) - (b.paid || 0)), st = STATUS[b.status] || STATUS.reserved;
                   return (
-                    <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 4px", borderTop: "1px solid #1e1e3540", cursor: "pointer", flexWrap: "wrap" }}>
+                    <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 4px", borderTop: "1px solid color-mix(in srgb, var(--hb-line) 25%, transparent)", cursor: "pointer", flexWrap: "wrap" }}>
                       <b style={{ width: 48, fontSize: 13, color: col }}>{hhmm(b[k])}</b>
                       <b style={{ width: 64, fontSize: 13 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</b>
-                      <span style={{ flex: 1, minWidth: 110, fontSize: 13 }}>{b.guest}{b.phone ? <span style={{ color: "#475569" }}> · {b.phone}</span> : null}</span>
+                      <span style={{ flex: 1, minWidth: 110, fontSize: 13 }}>{b.guest}{b.phone ? <span style={{ color: "var(--hb-tx4)" }}> · {b.phone}</span> : null}</span>
                       <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
                       <span style={{ fontSize: 12, color: rest > 0 ? "#fb923c" : "#4ade80", minWidth: 90, textAlign: "right" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</span>
                       {rest > 0 && b.status !== "cancelled" && <button className="btn" onClick={(e) => { e.stopPropagation(); onPay(b); }} style={{ background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1px solid rgba(74,222,128,.35)", padding: "5px 10px", fontSize: 12 }}>💰</button>}
@@ -150,16 +150,16 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
               || (digits.length >= 3 && (b.phone || "").replace(/\D/g, "").includes(digits))).sort((a, b) => b.start.localeCompare(a.start)).slice(0, 15);
             return (
               <div className="card" style={{ marginTop: 8, overflow: "hidden" }}>
-                {res.length === 0 ? <div style={{ padding: 16, color: "#475569", fontSize: 13 }}>Aucun résultat</div> : res.map((b, i) => {
+                {res.length === 0 ? <div style={{ padding: 16, color: "var(--hb-tx4)", fontSize: 13 }}>Aucun résultat</div> : res.map((b, i) => {
                   const st = STATUS[b.status] || STATUS.reserved, rest = Math.max(0, (b.total || 0) - (b.paid || 0));
                   return (
-                    <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 14px", borderTop: i ? "1px solid #1e1e3540" : "none", cursor: "pointer", flexWrap: "wrap" }}>
+                    <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 14px", borderTop: i ? "1px solid color-mix(in srgb, var(--hb-line) 25%, transparent)" : "none", cursor: "pointer", flexWrap: "wrap" }}>
                       <span style={{ width: 62, fontSize: 12, color: "#64748b", fontWeight: 700 }}>{fmtDay(b.start)}</span>
                       <b style={{ width: 60, fontSize: 13 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</b>
-                      <span style={{ flex: 1, minWidth: 120, fontSize: 13 }}>{b.guest}{b.phone ? <span style={{ color: "#475569" }}> · {b.phone}</span> : null}</span>
+                      <span style={{ flex: 1, minWidth: 120, fontSize: 13 }}>{b.guest}{b.phone ? <span style={{ color: "var(--hb-tx4)" }}> · {b.phone}</span> : null}</span>
                       <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
                       <span style={{ fontSize: 12, color: rest > 0 ? "#fb923c" : "#4ade80" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</span>
-                      <button className="btn" onClick={(e) => { e.stopPropagation(); setStart(addDays(b.start.slice(0, 10), -1)); setQ(""); }} style={{ background: "#1e1e35", color: "#818cf8", border: "1px solid #2d2d45", padding: "4px 10px", fontSize: 11 }}>📅 Voir</button>
+                      <button className="btn" onClick={(e) => { e.stopPropagation(); setStart(addDays(b.start.slice(0, 10), -1)); setQ(""); }} style={{ background: "var(--hb-line)", color: "#818cf8", border: "1px solid var(--hb-line2)", padding: "4px 10px", fontSize: 11 }}>📅 Voir</button>
                     </div>);
                 })}
               </div>);
@@ -168,10 +168,10 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
 
         {/* Navigation dates */}
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 14, flexWrap: "wrap" }}>
-          <button className="btn" style={{ background: "#1e1e35", color: "#94a3b8", border: "1px solid #2d2d45", width: 34, height: 34, fontSize: 16, padding: 0 }} onClick={() => setStart(addDays(start, -7))}>‹</button>
+          <button className="btn" style={{ background: "var(--hb-line)", color: "var(--hb-tx2)", border: "1px solid var(--hb-line2)", width: 34, height: 34, fontSize: 16, padding: 0 }} onClick={() => setStart(addDays(start, -7))}>‹</button>
           <input type="date" className="input" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} style={{ width: 160 }} />
-          <button className="btn" style={{ background: "#1e1e35", color: "#94a3b8", border: "1px solid #2d2d45", width: 34, height: 34, fontSize: 16, padding: 0 }} onClick={() => setStart(addDays(start, 7))}>›</button>
-          <button className="btn" style={{ background: "#1e1e35", color: "#818cf8", border: "1px solid #2d2d45", padding: "8px 14px", fontSize: 12 }} onClick={() => setStart(addDays(todayStr(), -1))}>Aujourd'hui</button>
+          <button className="btn" style={{ background: "var(--hb-line)", color: "var(--hb-tx2)", border: "1px solid var(--hb-line2)", width: 34, height: 34, fontSize: 16, padding: 0 }} onClick={() => setStart(addDays(start, 7))}>›</button>
+          <button className="btn" style={{ background: "var(--hb-line)", color: "#818cf8", border: "1px solid var(--hb-line2)", padding: "8px 14px", fontSize: 12 }} onClick={() => setStart(addDays(todayStr(), -1))}>Aujourd'hui</button>
           <div style={{ marginLeft: "auto", display: "flex", gap: 12, fontSize: 11, color: "#64748b", flexWrap: "wrap" }}>
             {["reserved", "in", "done"].map((k) => <span key={k}><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: STATUS[k].color, marginRight: 5 }} />{STATUS[k].label}</span>)}
             <span>⏱ = passage à l'heure</span>
@@ -181,15 +181,15 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
         {/* Grille */}
         <div className="card" style={{ overflowX: "auto" }}>
           <div style={{ minWidth: LW + N * CW }}>
-            <div style={{ display: "flex", borderBottom: "1px solid #1e1e35", background: "#0f0f1a" }}>
-              <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "#0f0f1a", padding: "10px 14px", fontSize: 10, fontWeight: 700, letterSpacing: 1, color: "#475569" }}>CHAMBRE</div>
+            <div style={{ display: "flex", borderBottom: "1px solid var(--hb-line)", background: "var(--hb-bg)" }}>
+              <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "var(--hb-bg)", padding: "10px 14px", fontSize: 10, fontWeight: 700, letterSpacing: 1, color: "var(--hb-tx4)" }}>CHAMBRE</div>
               {days.map((d) => {
                 const dt = parseD(d), isT = d === today, we = dt.getDay() === 0 || dt.getDay() === 6;
                 return (
-                  <div key={d} style={{ width: CW, flexShrink: 0, textAlign: "center", padding: "7px 0", borderLeft: "1px solid #1e1e3560", background: isT ? "rgba(129,140,248,.15)" : we ? "rgba(255,255,255,.02)" : "transparent" }}>
-                    <div style={{ fontSize: 10, color: isT ? "#a5b4fc" : "#475569", fontWeight: 700, textTransform: "uppercase" }}>{dt.toLocaleDateString("fr-FR", { weekday: "short" })}</div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: isT ? "#fff" : "#94a3b8" }}>{dt.getDate()}</div>
-                    <div style={{ fontSize: 9, color: "#334155" }}>{dt.toLocaleDateString("fr-FR", { month: "short" })}</div>
+                  <div key={d} style={{ width: CW, flexShrink: 0, textAlign: "center", padding: "7px 0", borderLeft: "1px solid color-mix(in srgb, var(--hb-line) 38%, transparent)", background: isT ? "rgba(129,140,248,.15)" : we ? "rgba(255,255,255,.02)" : "transparent" }}>
+                    <div style={{ fontSize: 10, color: isT ? "#a5b4fc" : "var(--hb-tx4)", fontWeight: 700, textTransform: "uppercase" }}>{dt.toLocaleDateString("fr-FR", { weekday: "short" })}</div>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: isT ? "#fff" : "var(--hb-tx2)" }}>{dt.getDate()}</div>
+                    <div style={{ fontSize: 9, color: "var(--hb-tx5)" }}>{dt.toLocaleDateString("fr-FR", { month: "short" })}</div>
                   </div>
                 );
               })}
@@ -198,10 +198,10 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
             {active.map((r) => {
               const rb = live.filter((b) => b.roomId === r.id);
               return (
-                <div key={r.id} style={{ display: "flex", borderBottom: "1px solid #26264a" }}>
-                  <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "#15152a", padding: "8px 14px", display: "flex", flexDirection: "column", justifyContent: "center", height: RH }}>
+                <div key={r.id} style={{ display: "flex", borderBottom: "1px solid var(--hb-line2)" }}>
+                  <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "var(--hb-card)", padding: "8px 14px", display: "flex", flexDirection: "column", justifyContent: "center", height: RH }}>
                     <div style={{ fontWeight: 800, fontSize: 14 }}>{r.name}</div>
-                    <div style={{ fontSize: 10, color: "#475569" }}>{r.type || "Chambre"} · {money(r.priceNight).replace(",00", "")}</div>
+                    <div style={{ fontSize: 10, color: "var(--hb-tx4)" }}>{r.type || "Chambre"} · {money(r.priceNight).replace(",00", "")}</div>
                     {canHour(r) && <div title="Passage à l'heure possible" style={{ fontSize: 10, color: "#fb923c", fontWeight: 700 }}>⏱ à l'heure · {money(r.priceHour).replace(",00", "")}/h</div>}
                   </div>
                   <div style={{ position: "relative", width: N * CW, height: RH, flexShrink: 0, display: "flex" }}>
@@ -209,7 +209,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                       const hrs = rb.filter((b) => b.kind === "hour" && b.start.slice(0, 10) === d);
                       return (
                         <div key={d} className="pl-cell" onClick={() => onNew({ roomId: r.id, date: d })}
-                          style={{ width: CW, height: RH, flexShrink: 0, borderLeft: "1px solid #26264a", background: d === today ? "rgba(129,140,248,.08)" : ([0, 6].includes(parseD(d).getDay()) ? "rgba(255,255,255,.015)" : "transparent"), cursor: "pointer", position: "relative" }}>
+                          style={{ width: CW, height: RH, flexShrink: 0, borderLeft: "1px solid var(--hb-line2)", background: d === today ? "rgba(129,140,248,.08)" : ([0, 6].includes(parseD(d).getDay()) ? "rgba(255,255,255,.015)" : "transparent"), cursor: "pointer", position: "relative" }}>
                           {hrs.length > 0 && (
                             <div onClick={(e) => { e.stopPropagation(); onDay(r.id, d); }} title={hrs.map((b) => `${hhmm(b.start)}–${hhmm(b.end)} ${b.guest}`).join("\n")}
                               style={{ position: "absolute", left: 3, right: 3, bottom: 3, height: 17, borderRadius: 6, background: "rgba(251,146,60,.2)", border: "1px solid rgba(251,146,60,.5)", color: "#fb923c", fontSize: 10, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 2 }}>
@@ -227,7 +227,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                       const rest = (b.total || 0) - (b.paid || 0);
                       return (
                         <div key={b.id} style={{ position: "absolute", left: left + 2, width: right - left - 4, top: 6, height: RH - 12, zIndex: 2 }}>
-                          <div onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s) · ${rest > 0 ? "reste " + money(rest) : "payé"}`}
+                          <div className="bk-bar" onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s) · ${rest > 0 ? "reste " + money(rest) : "payé"}`}
                             style={{ position: "absolute", inset: 0, borderRadius: 12, background: `linear-gradient(135deg,${col}55,${col}30)`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 8px 0 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, overflow: "hidden", whiteSpace: "nowrap", boxShadow: `0 4px 14px -6px ${col}` }}>
                             <div style={{ minWidth: 0, flex: 1 }}>
                               <div style={{ fontSize: 13, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</div>
@@ -243,7 +243,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                             </div>
                           </div>
                           {canDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(b.id); }} title="Supprimer la réservation"
-                            style={{ position: "absolute", top: -7, left: -7, width: 16, height: 16, borderRadius: "50%", border: "1.5px solid #0f0f17", background: "rgba(239,68,68,.9)", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: 1, cursor: "pointer", padding: 0, zIndex: 3 }}>✕</button>}
+                            style={{ position: "absolute", top: -7, left: -7, width: 16, height: 16, borderRadius: "50%", border: "1.5px solid var(--hb-bg)", background: "rgba(239,68,68,.9)", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: 1, cursor: "pointer", padding: 0, zIndex: 3 }}>✕</button>}
                         </div>
                       );
                     })}
@@ -253,30 +253,30 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
             })}
           </div>
         </div>
-        <p style={{ fontSize: 12, color: "#475569", margin: "10px 2px 24px" }}>Touche une case libre pour créer une réservation, ou un bloc pour la modifier. Fais défiler la grille sur le côté pour voir les autres jours.</p>
+        <p style={{ fontSize: 12, color: "var(--hb-tx4)", margin: "10px 2px 24px" }}>Touche une case libre pour créer une réservation, ou un bloc pour la modifier. Fais défiler la grille sur le côté pour voir les autres jours.</p>
 
         {/* Liste */}
         <h2 style={{ fontWeight: 700, fontSize: 15, marginBottom: 12 }}>Réservations de la période ({listRows.length})</h2>
-        {listRows.length === 0 ? <div className="card" style={{ padding: 36, textAlign: "center", color: "#334155" }}>Aucune réservation sur ces dates</div> : (
+        {listRows.length === 0 ? <div className="card" style={{ padding: 36, textAlign: "center", color: "var(--hb-tx5)" }}>Aucune réservation sur ces dates</div> : (
           <div className="card" style={{ overflow: "hidden" }}>
             {listRows.map((b, i) => {
               const st = STATUS[b.status] || STATUS.reserved, rest = (b.total || 0) - (b.paid || 0);
               return (
-                <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 16px", borderTop: i ? "1px solid #1e1e3540" : "none", flexWrap: "wrap", cursor: "pointer", opacity: b.status === "cancelled" ? .5 : 1 }}>
+                <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 16px", borderTop: i ? "1px solid color-mix(in srgb, var(--hb-line) 25%, transparent)" : "none", flexWrap: "wrap", cursor: "pointer", opacity: b.status === "cancelled" ? .5 : 1 }}>
                   <div style={{ width: 70, fontWeight: 800, fontSize: 14 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</div>
                   <div style={{ flex: 1, minWidth: 150 }}>
                     <div style={{ fontWeight: 700, fontSize: 13 }}>{b.guest}{b.breakfast ? " 🍳" : ""}</div>
-                    <div style={{ fontSize: 12, color: "#475569" }}>
+                    <div style={{ fontSize: 12, color: "var(--hb-tx4)" }}>
                       {b.kind === "hour" ? `${fmtDay(b.start)} · ${hhmm(b.start)}–${hhmm(b.end)} (${b.hours}h)` : `${fmtDay(b.start)} → ${fmtDay(b.end)} · ${b.nights} nuit(s)`} · {b.persons} pers.
                     </div>
                   </div>
                   <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
-                  {NEXT[b.status] && <button className="btn" onClick={(e) => { e.stopPropagation(); onAdvance(b); }} style={{ background: "#1e1e35", color: STATUS[NEXT[b.status]].color, border: `1px solid ${STATUS[NEXT[b.status]].color}60`, padding: "6px 12px", fontSize: 12 }}>→ {STATUS[NEXT[b.status]].label}</button>}
+                  {NEXT[b.status] && <button className="btn" onClick={(e) => { e.stopPropagation(); onAdvance(b); }} style={{ background: "var(--hb-line)", color: STATUS[NEXT[b.status]].color, border: `1px solid ${STATUS[NEXT[b.status]].color}60`, padding: "6px 12px", fontSize: 12 }}>→ {STATUS[NEXT[b.status]].label}</button>}
                   {rest > 0 && b.status !== "cancelled" && <button className="btn" onClick={(e) => { e.stopPropagation(); onPay(b); }} style={{ background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1px solid rgba(74,222,128,.35)", padding: "6px 12px", fontSize: 12 }}>💰 Encaisser</button>}
                   {canDelete && <button className="icon-btn" title="Supprimer" style={{ color: "#ef4444" }} onClick={(e) => { e.stopPropagation(); onDelete(b.id); }}>✕</button>}
                   <div style={{ textAlign: "right", minWidth: 120 }}>
                     <div style={{ fontWeight: 800, color: "#4ade80" }}>{money(b.total)}</div>
-                    <div style={{ fontSize: 11, color: rest > 0 ? "#fb923c" : "#475569" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</div>
+                    <div style={{ fontSize: 11, color: rest > 0 ? "#fb923c" : "var(--hb-tx4)" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</div>
                   </div>
                 </div>
               );
@@ -298,11 +298,11 @@ export function DayModal({ day, rooms, bookings, onEdit, onNew, onClose, onAdvan
       <div className="card m-in modal-card" style={{ padding: 28, width: 440, maxWidth: "100%" }} onClick={(e) => e.stopPropagation()}>
         <h2 style={{ fontWeight: 800, fontSize: 18, marginBottom: 4 }}>{room?.name || "Chambre"} — {parseD(day.date).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</h2>
         <div style={{ display: "grid", gap: 8, margin: "16px 0" }}>
-          {rows.length === 0 && <div style={{ color: "#475569", fontSize: 13 }}>Rien de prévu ce jour.</div>}
+          {rows.length === 0 && <div style={{ color: "var(--hb-tx4)", fontSize: 13 }}>Rien de prévu ce jour.</div>}
           {rows.map((b) => (
-            <div key={b.id} onClick={() => onEdit(b)} style={{ background: "#1a1a2e", border: "1px solid #1e1e35", borderRadius: 12, padding: "11px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 10 }}>
+            <div key={b.id} onClick={() => onEdit(b)} style={{ background: "var(--hb-input)", border: "1px solid var(--hb-line)", borderRadius: 12, padding: "11px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 10 }}>
               <div><div style={{ fontWeight: 700, fontSize: 14 }}>{b.guest}</div>
-                <div style={{ fontSize: 12, color: "#475569" }}>{b.kind === "hour" ? `⏱ ${hhmm(b.start)}–${hhmm(b.end)}` : `🌙 ${fmtDay(b.start)} → ${fmtDay(b.end)}`}</div></div>
+                <div style={{ fontSize: 12, color: "var(--hb-tx4)" }}>{b.kind === "hour" ? `⏱ ${hhmm(b.start)}–${hhmm(b.end)}` : `🌙 ${fmtDay(b.start)} → ${fmtDay(b.end)}`}</div></div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div style={{ fontWeight: 800, color: "#4ade80" }}>{money(b.total)}</div>
                 <button onClick={(e) => { e.stopPropagation(); onAdvance(b); }} title={NEXT[b.status] ? `Passer à « ${STATUS[NEXT[b.status]].label} »` : STATUS[b.status].label}
@@ -312,7 +312,7 @@ export function DayModal({ day, rooms, bookings, onEdit, onNew, onClose, onAdvan
           ))}
         </div>
         <div style={{ display: "flex", gap: 10 }}>
-          <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 12, border: "1px solid #2d2d45" }} onClick={onClose}>Fermer</button>
+          <button className="btn" style={{ flex: 1, background: "var(--hb-line)", color: "#64748b", padding: 12, border: "1px solid var(--hb-line2)" }} onClick={onClose}>Fermer</button>
           <button className="btn" style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 12 }} onClick={() => onNew({ roomId: day.roomId, date: day.date })}>+ Nouvelle réservation</button>
         </div>
       </div>
@@ -381,14 +381,14 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>{L("CHAMBRE")}<select className="input" value={f.roomId} onChange={(e) => { const id = +e.target.value || e.target.value; const r2 = rooms.find((x) => x.id === id); setF((x) => ({ ...x, roomId: id, kind: x.kind === "hour" && !canHour(r2) ? "night" : x.kind })); }}>
               {active.map((r) => <option key={r.id} value={r.id}>{r.name}{r.type ? ` — ${r.type}` : ""}{canHour(r) ? "  ⏱" : ""}</option>)}</select></div>
-            <div>{L("TYPE")}<div style={{ display: "flex", background: "#16162a", border: "1px solid #1e1e35", borderRadius: 10, padding: 3 }}>
+            <div>{L("TYPE")}<div style={{ display: "flex", background: "var(--hb-card)", border: "1px solid var(--hb-line)", borderRadius: 10, padding: 3 }}>
               {[["night", "🌙 Nuitée"], ["hour", "⏱ À l'heure"]].map(([k, lb]) => {
                 const off = k === "hour" && !canHour(room);
                 return <button key={k} type="button" className="btn" disabled={off} onClick={() => set("kind", k)} title={off ? "Passage à l'heure non proposé pour cette chambre" : ""}
                   style={{ flex: 1, padding: "8px 6px", fontSize: 13, borderRadius: 8, background: f.kind === k ? "linear-gradient(135deg,#4f46e5,#7c3aed)" : "transparent", color: f.kind === k ? "#fff" : "#64748b", opacity: off ? .35 : 1, cursor: off ? "not-allowed" : "pointer" }}>{lb}</button>;
               })}
             </div>
-            {!canHour(room) && <div style={{ fontSize: 11, color: "#475569", marginTop: 5 }}>⏱ À l'heure : non proposé pour cette chambre</div>}</div>
+            {!canHour(room) && <div style={{ fontSize: 11, color: "var(--hb-tx4)", marginTop: 5 }}>⏱ À l'heure : non proposé pour cette chambre</div>}</div>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -405,9 +405,9 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
           </div>}
 
           {f.kind === "night" && (
-            <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, cursor: "pointer", background: "#1a1a2e", border: "1px solid #2d2d45", borderRadius: 10, padding: "11px 14px" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, cursor: "pointer", background: "var(--hb-input)", border: "1px solid var(--hb-line2)", borderRadius: 10, padding: "11px 14px" }}>
               <input type="checkbox" checked={f.breakfast} onChange={(e) => set("breakfast", e.target.checked)} style={{ width: 18, height: 18 }} />
-              🍳 Petit-déjeuner <span style={{ color: "#475569", fontSize: 12 }}>({money(settings.breakfastPrice)} / pers. / jour)</span>
+              🍳 Petit-déjeuner <span style={{ color: "var(--hb-tx4)", fontSize: 12 }}>({money(settings.breakfastPrice)} / pers. / jour)</span>
             </label>)}
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -416,17 +416,17 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>{L("PRIX TOTAL (FCFA)")}<input className="input no-arrows" type="number" min="0" value={f.totalManual} onChange={(e) => set("totalManual", e.target.value)} placeholder={`${auto} (auto)`} style={{ color: f.totalManual !== "" ? "#f59e0b" : "#e2e8f0" }} /></div>
+            <div>{L("PRIX TOTAL (FCFA)")}<input className="input no-arrows" type="number" min="0" value={f.totalManual} onChange={(e) => set("totalManual", e.target.value)} placeholder={`${auto} (auto)`} style={{ color: f.totalManual !== "" ? "#f59e0b" : "var(--hb-tx)" }} /></div>
             <div>{L("STATUT")}<select className="input" value={f.status} onChange={(e) => set("status", e.target.value)}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
           </div>
-          <div style={{ background: "#1a1a2e", border: "1px solid #2d2d45", borderRadius: 12, padding: 12 }}>
+          <div style={{ background: "var(--hb-input)", border: "1px solid var(--hb-line2)", borderRadius: 12, padding: 12 }}>
             {L("PAIEMENTS REÇUS")}
-            {pays.length === 0 && <div style={{ fontSize: 12, color: "#475569", padding: "2px 0 8px" }}>Aucun paiement pour l'instant</div>}
+            {pays.length === 0 && <div style={{ fontSize: 12, color: "var(--hb-tx4)", padding: "2px 0 8px" }}>Aucun paiement pour l'instant</div>}
             {pays.map((p, i) => (
-              <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderBottom: "1px solid #1e1e3540", fontSize: 13 }}>
+              <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderBottom: "1px solid color-mix(in srgb, var(--hb-line) 25%, transparent)", fontSize: 13 }}>
                 <span style={{ color: "#64748b", width: 52, flexShrink: 0 }}>{fmtDay(p.date)}</span>
                 <b style={{ color: "#4ade80", flex: 1 }}>{money(p.amount)}</b>
-                <span style={{ color: "#94a3b8", fontSize: 12 }}>{p.mode}</span>
+                <span style={{ color: "var(--hb-tx2)", fontSize: 12 }}>{p.mode}</span>
                 <button type="button" className="icon-btn" title="Retirer ce paiement" style={{ color: "#ef4444" }} onClick={() => setPays((l) => l.filter((_, j) => j !== i))}>✕</button>
               </div>))}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
@@ -435,7 +435,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
               <input className="input" type="date" value={np.date} onChange={(e) => setNp((x) => ({ ...x, date: e.target.value }))} />
               {total - sumPayments(pays) > 0 && <button type="button" className="btn" style={{ background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1px solid rgba(74,222,128,.3)", fontSize: 12 }} onClick={() => setNp((x) => ({ ...x, amount: String(total - sumPayments(pays)) }))}>= le reste</button>}
             </div>
-            <div style={{ fontSize: 11, color: "#475569", marginTop: 6 }}>Le montant saisi est enregistré avec la date choisie quand tu valides la réservation.</div>
+            <div style={{ fontSize: 11, color: "var(--hb-tx4)", marginTop: 6 }}>Le montant saisi est enregistré avec la date choisie quand tu valides la réservation.</div>
           </div>
           <div>{L("NOTE")}<input className="input" value={f.note} onChange={(e) => set("note", e.target.value)} placeholder="Optionnel" /></div>
 
@@ -447,7 +447,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
         </div>
 
         <div style={{ display: "flex", gap: 10, marginTop: 22, flexWrap: "wrap" }}>
-          <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 13, border: "1px solid #2d2d45" }} onClick={onClose}>Fermer</button>
+          <button className="btn" style={{ flex: 1, background: "var(--hb-line)", color: "#64748b", padding: 13, border: "1px solid var(--hb-line2)" }} onClick={onClose}>Fermer</button>
           {f.id && canDelete && <button className="btn" style={{ background: "rgba(239,68,68,.08)", color: "#ef4444", border: "1px solid rgba(239,68,68,.2)", padding: "13px 16px" }} onClick={() => onDelete(f.id)}>🗑</button>}
           <button className="btn" disabled={busy} style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 13, fontSize: 15, opacity: busy ? .6 : 1 }} onClick={save}>{busy ? "⏳…" : "✓ Enregistrer"}</button>
         </div>
@@ -474,38 +474,42 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
     const noPrice = list.find((r) => canHour(r) && !(+r.priceHour > 0));
     if (noPrice) return toast(`Indique le prix par heure de ${noPrice.name} (ou décoche « à l'heure »)`, "err");
     onSave(list.map((r) => ({ ...r, name: String(r.name).trim(), capacity: +r.capacity || 1, priceNight: +r.priceNight || 0, hourly: canHour(r), priceHour: canHour(r) ? (+r.priceHour || 0) : 0 })),
-      { checkIn: st.checkIn || "14:00", checkOut: st.checkOut || "12:00", breakfastPrice: +st.breakfastPrice || 0 });
+      { checkIn: st.checkIn || "14:00", checkOut: st.checkOut || "12:00", breakfastPrice: +st.breakfastPrice || 0, hotelName: (st.hotelName || "").trim(), hotelInfo: (st.hotelInfo || "").trim() });
   };
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="card m-in modal-card" style={{ padding: 30, width: 640, maxWidth: "100%", maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
         <h2 style={{ fontWeight: 800, fontSize: 20, marginBottom: 6 }}>⚙️ Chambres & tarifs</h2>
-        <p style={{ color: "#475569", fontSize: 13, marginBottom: 20 }}>Horaires et petit-déjeuner s'appliquent à toutes les nuitées. Les réservations déjà créées gardent leurs horaires.</p>
+        <p style={{ color: "var(--hb-tx4)", fontSize: 13, marginBottom: 20 }}>Horaires et petit-déjeuner s'appliquent à toutes les nuitées. Les réservations déjà créées gardent leurs horaires.</p>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 22 }}>
           <div><label className="lbl">HEURE D'ARRIVÉE</label><input className="input" type="time" value={st.checkIn} onChange={(e) => setSt({ ...st, checkIn: e.target.value })} /></div>
           <div><label className="lbl">HEURE DE DÉPART</label><input className="input" type="time" value={st.checkOut} onChange={(e) => setSt({ ...st, checkOut: e.target.value })} /></div>
           <div><label className="lbl">PETIT-DÉJ (FCFA / PERS. / JOUR)</label><input className="input no-arrows" type="number" min="0" value={st.breakfastPrice} onChange={(e) => setSt({ ...st, breakfastPrice: e.target.value })} /></div>
         </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginBottom: 22 }}>
+          <div><label className="lbl">NOM DE L'HÔTEL (SUR LES REÇUS)</label><input className="input" placeholder="Ex: Hôtel Les Palmiers" value={st.hotelName || ""} onChange={(e) => setSt({ ...st, hotelName: e.target.value })} /></div>
+          <div><label className="lbl">ADRESSE / TÉL. (SUR LES REÇUS)</label><input className="input" placeholder="Ex: Lomé · +228 90 00 00 00" value={st.hotelInfo || ""} onChange={(e) => setSt({ ...st, hotelInfo: e.target.value })} /></div>
+        </div>
 
         <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
-          {list.length === 0 && <div style={{ color: "#475569", fontSize: 13 }}>Aucune chambre. Ajoute la première :</div>}
+          {list.length === 0 && <div style={{ color: "var(--hb-tx4)", fontSize: 13 }}>Aucune chambre. Ajoute la première :</div>}
           {list.map((r, i) => (
-            <div key={r.id} style={{ background: "#1a1a2e", border: "1px solid #1e1e35", borderRadius: 14, padding: 14, opacity: r.active === false ? .6 : 1 }}>
+            <div key={r.id} style={{ background: "var(--hb-input)", border: "1px solid var(--hb-line)", borderRadius: 14, padding: 14, opacity: r.active === false ? .6 : 1 }}>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(110px,1fr))", gap: 10, alignItems: "end" }}>
                 <div style={{ gridColumn: "1 / -1" }}><label className="lbl">NOM OU NUMÉRO DE LA CHAMBRE</label>
-                  <input className="input" value={r.name} placeholder="Ex : 101, Chambre bleue, Suite 2…" onChange={(e) => upd(i, "name", e.target.value)} style={{ fontWeight: 700, fontSize: 15, borderColor: String(r.name).trim() ? "#2d2d45" : "#f59e0b" }} /></div>
+                  <input className="input" value={r.name} placeholder="Ex : 101, Chambre bleue, Suite 2…" onChange={(e) => upd(i, "name", e.target.value)} style={{ fontWeight: 700, fontSize: 15, borderColor: String(r.name).trim() ? "var(--hb-line2)" : "#f59e0b" }} /></div>
                 <div><label className="lbl">TYPE</label><input className="input" list="room-types" value={r.type || ""} onChange={(e) => upd(i, "type", e.target.value)} /></div>
                 <div><label className="lbl">PERS. MAX</label><input className="input no-arrows" type="number" min="1" value={r.capacity} onChange={(e) => upd(i, "capacity", e.target.value)} /></div>
                 <div><label className="lbl">PRIX / NUIT</label><input className="input no-arrows" type="number" min="0" value={r.priceNight} onChange={(e) => upd(i, "priceNight", e.target.value)} /></div>
                 {canHour(r) && <div><label className="lbl">PRIX / HEURE</label><input className="input no-arrows" type="number" min="0" value={r.priceHour} onChange={(e) => upd(i, "priceHour", e.target.value)} style={{ color: "#fb923c" }} /></div>}
               </div>
-              <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, cursor: "pointer", marginTop: 12, background: canHour(r) ? "rgba(251,146,60,.08)" : "transparent", border: `1px solid ${canHour(r) ? "rgba(251,146,60,.35)" : "#2d2d45"}`, borderRadius: 10, padding: "9px 12px", color: canHour(r) ? "#fb923c" : "#94a3b8", fontWeight: 600 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, cursor: "pointer", marginTop: 12, background: canHour(r) ? "rgba(251,146,60,.08)" : "transparent", border: `1px solid ${canHour(r) ? "rgba(251,146,60,.35)" : "var(--hb-line2)"}`, borderRadius: 10, padding: "9px 12px", color: canHour(r) ? "#fb923c" : "var(--hb-tx2)", fontWeight: 600 }}>
                 <input type="checkbox" checked={canHour(r)} onChange={(e) => upd(i, "hourly", e.target.checked)} style={{ width: 18, height: 18 }} />
                 ⏱ Passage à l'heure autorisé pour cette chambre
               </label>
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, alignItems: "center" }}>
-                <label style={{ fontSize: 13, color: "#94a3b8", cursor: "pointer", display: "flex", gap: 8, alignItems: "center" }}>
+                <label style={{ fontSize: 13, color: "var(--hb-tx2)", cursor: "pointer", display: "flex", gap: 8, alignItems: "center" }}>
                   <input type="checkbox" checked={r.active !== false} onChange={(e) => upd(i, "active", e.target.checked)} /> Active (visible dans le planning)
                 </label>
                 <button className="icon-btn" style={{ color: "#ef4444" }} onClick={() => del(i)} title="Supprimer">🗑</button>
@@ -514,10 +518,10 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
           ))}
         </div>
         <datalist id="room-types"><option>Standard</option><option>Confort</option><option>Suite</option><option>Familiale</option></datalist>
-        <button className="btn" style={{ width: "100%", background: "#1e1e35", color: "#818cf8", border: "1px dashed #3730a3", padding: 12 }} onClick={add}>+ Ajouter une chambre</button>
+        <button className="btn" style={{ width: "100%", background: "var(--hb-line)", color: "#818cf8", border: "1px dashed #3730a3", padding: 12 }} onClick={add}>+ Ajouter une chambre</button>
 
         <div style={{ display: "flex", gap: 10, marginTop: 22 }}>
-          <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 13, border: "1px solid #2d2d45" }} onClick={onClose}>Annuler</button>
+          <button className="btn" style={{ flex: 1, background: "var(--hb-line)", color: "#64748b", padding: 13, border: "1px solid var(--hb-line2)" }} onClick={onClose}>Annuler</button>
           <button className="btn" style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 13, fontSize: 15 }} onClick={save}>✓ Enregistrer</button>
         </div>
       </div>
@@ -525,8 +529,54 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
   );
 }
 
+/* ───────────── Reçu / facture imprimable ───────────── */
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export function printReceipt(b, room, settings) {
+  const w = window.open("", "_blank");
+  if (!w) return false;
+  const roomName = room?.name || b.roomName, pays = paymentsOf(b), paid = sumPayments(pays), total = b.total || 0, rest = Math.max(0, total - paid);
+  const bf = b.kind === "night" && b.breakfast ? (b.persons || 1) * (b.nights || 1) * (settings.breakfastPrice || 0) : 0;
+  const lodging = bf > 0 && bf <= total ? total - bf : total;
+  const fd = (iso) => parseD(iso).toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "long", year: "numeric" });
+  const rows = [[b.kind === "hour" ? `Chambre ${roomName} — ${b.hours} h (${hhmm(b.start)}–${hhmm(b.end)})` : `Chambre ${roomName} — ${b.nights} nuit${b.nights > 1 ? "s" : ""}`, lodging]];
+  if (bf > 0 && bf <= total) rows.push([`Petit-déjeuner — ${b.persons || 1} pers. × ${b.nights} jour(s)`, bf]);
+  const m = (n) => money(n).replace(/\u00a0/g, " ");
+  const no = `R-${String(b.start).slice(0, 10).replace(/-/g, "")}-${String(b.id).slice(-4)}`;
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu ${esc(no)}</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;color:#111;max-width:680px;margin:30px auto;padding:0 20px}
+h1{font-size:22px;margin:0}.sub{color:#555;font-size:13px;margin-top:4px;white-space:pre-line}
+.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:14px;margin-bottom:18px}
+.meta{text-align:right;font-size:13px;color:#333}.meta b{font-size:16px;display:block}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}th{text-align:left;font-size:11px;letter-spacing:.8px;color:#666;border-bottom:1px solid #999;padding:6px 0}
+td{padding:8px 0;border-bottom:1px solid #ddd}td.r,th.r{text-align:right}
+.tot td{font-weight:700;font-size:15px;border-bottom:none}.box{border:1px solid #bbb;border-radius:8px;padding:12px 14px;font-size:14px;margin-top:10px}
+.stamp{display:inline-block;border:3px solid ${rest > 0 ? "#c2410c" : "#15803d"};color:${rest > 0 ? "#c2410c" : "#15803d"};font-weight:800;letter-spacing:2px;padding:4px 14px;border-radius:6px;transform:rotate(-6deg);margin-top:12px}
+.foot{margin-top:36px;font-size:12px;color:#666;text-align:center}.np{margin-top:20px;text-align:center}
+@media print{.np{display:none}body{margin:0 auto}}
+</style></head><body>
+<div class="top"><div><h1>${esc(settings.hotelName || "Hôtel")}</h1><div class="sub">${esc(settings.hotelInfo || "")}</div></div>
+<div class="meta"><b>REÇU ${esc(no)}</b>Émis le ${new Date().toLocaleDateString("fr-FR")}</div></div>
+<div style="font-size:14px;line-height:1.7">
+<b>Client :</b> ${esc(b.guest)}${b.phone ? " — " + esc(b.phone) : ""}<br>
+<b>Chambre :</b> ${esc(roomName)} · ${b.persons || 1} pers.<br>
+<b>Arrivée :</b> ${esc(fd(b.start))} à ${hhmm(b.start)}<br>
+<b>Départ :</b> ${esc(fd(b.end))} à ${hhmm(b.end)}</div>
+<table><tr><th>DÉSIGNATION</th><th class="r">MONTANT</th></tr>
+${rows.map(([l, v]) => `<tr><td>${esc(l)}</td><td class="r">${esc(m(v))}</td></tr>`).join("")}
+<tr class="tot"><td>TOTAL</td><td class="r">${esc(m(total))}</td></tr></table>
+${pays.length ? `<table><tr><th>PAIEMENTS REÇUS</th><th>MODE</th><th class="r">MONTANT</th></tr>${pays.map((p) => `<tr><td>${esc(parseD(p.date).toLocaleDateString("fr-FR"))}</td><td>${esc(p.mode)}</td><td class="r">${esc(m(p.amount))}</td></tr>`).join("")}</table>` : ""}
+<div class="box">Total payé : <b>${esc(m(paid))}</b> &nbsp;·&nbsp; ${rest > 0 ? `Reste à payer : <b>${esc(m(rest))}</b>` : "<b>Soldé</b>"}</div>
+<div class="stamp">${rest > 0 ? "ACOMPTE" : "PAYÉ"}</div>
+<div class="foot">Merci de votre confiance${settings.hotelName ? " — " + esc(settings.hotelName) : ""}</div>
+<div class="np"><button onclick="window.print()" style="font-size:15px;padding:10px 22px">🖨 Imprimer / Enregistrer en PDF</button></div>
+<script>setTimeout(function(){window.print()},400)</script></body></html>`);
+  w.document.close();
+  return true;
+}
+
 /* ───────────── Actions rapides sur une réservation ───────────── */
-export function QuickModal({ b, rooms, onPatch, onEdit, onClose, onDelete, canDelete }) {
+export function QuickModal({ b, rooms, settings, onPatch, onEdit, onClose, onDelete, canDelete, toast }) {
   const roomName = rooms.find((r) => r.id === b.roomId)?.name || b.roomName;
   const st = STATUS[b.status] || STATUS.reserved;
   const rest = Math.max(0, (b.total || 0) - (b.paid || 0));
@@ -537,14 +587,14 @@ export function QuickModal({ b, rooms, onPatch, onEdit, onClose, onDelete, canDe
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, marginBottom: 6 }}>
           <div>
             <div style={{ fontWeight: 800, fontSize: 20 }}>{roomName} — {b.guest}</div>
-            <div style={{ fontSize: 13, color: "#475569", marginTop: 3 }}>
+            <div style={{ fontSize: 13, color: "var(--hb-tx4)", marginTop: 3 }}>
               {b.kind === "hour" ? `⏱ ${fmtDay(b.start)} · ${hhmm(b.start)}–${hhmm(b.end)} (${b.hours}h)` : `🌙 ${fmtDay(b.start)} ${hhmm(b.start)} → ${fmtDay(b.end)} ${hhmm(b.end)} · ${b.nights} nuit(s)`}{b.breakfast ? " · 🍳" : ""}
             </div>
             {b.phone && <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>📞 {b.phone}</div>}
           </div>
           <span className="pill" style={{ background: `${st.color}20`, color: st.color, flexShrink: 0 }}>{st.label}</span>
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", background: "#1a1a2e", border: "1px solid #1e1e35", borderRadius: 12, padding: "11px 14px", margin: "14px 0", fontSize: 13 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", background: "var(--hb-input)", border: "1px solid var(--hb-line)", borderRadius: 12, padding: "11px 14px", margin: "14px 0", fontSize: 13 }}>
           <span>Total <b style={{ color: "#4ade80" }}>{money(b.total)}</b></span>
           <span>Payé <b>{money(b.paid)}</b></span>
           <span style={{ color: rest > 0 ? "#fb923c" : "#4ade80" }}>{rest > 0 ? `Reste ${money(rest)}` : "Soldé ✓"}</span>
@@ -558,16 +608,18 @@ export function QuickModal({ b, rooms, onPatch, onEdit, onClose, onDelete, canDe
           {acts.map(([k, lb]) => {
             const cur = b.status === k, col = STATUS[k].color;
             return <button key={k} className="btn" disabled={cur} onClick={() => onPatch(b.id, { status: k }, `${roomName} : ${STATUS[k].label.toLowerCase()}`)}
-              style={{ padding: "13px 6px", fontSize: 14, background: cur ? `${col}30` : "#1e1e35", color: cur ? col : "#e2e8f0", border: `1.5px solid ${cur ? col : "#2d2d45"}`, opacity: cur ? 1 : .95 }}>{lb}{cur ? " ✓" : ""}</button>;
+              style={{ padding: "13px 6px", fontSize: 14, background: cur ? `${col}30` : "var(--hb-line)", color: cur ? col : "var(--hb-tx)", border: `1.5px solid ${cur ? col : "var(--hb-line2)"}`, opacity: cur ? 1 : .95 }}>{lb}{cur ? " ✓" : ""}</button>;
           })}
         </div>
         {rest > 0 && b.status !== "cancelled" && (
           <button className="btn" style={{ width: "100%", background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1.5px solid rgba(74,222,128,.35)", padding: 13, fontSize: 14, marginBottom: 12 }}
             onClick={() => onPatch(b.id, (cur, who) => payRest(cur, who), `${roomName} : solde encaissé`)}>💰 Encaisser le reste ({money(rest)})</button>)}
         <div style={{ display: "flex", gap: 10 }}>
-          <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 12, border: "1px solid #2d2d45" }} onClick={onClose}>Fermer</button>
+          <button className="btn" style={{ flex: 1, background: "var(--hb-line)", color: "#64748b", padding: 12, border: "1px solid var(--hb-line2)" }} onClick={onClose}>Fermer</button>
           <button className="btn" style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 12 }} onClick={() => onEdit(b)}>✏️ Modifier les détails</button>
         </div>
+        <button className="btn" style={{ width: "100%", marginTop: 10, background: "var(--hb-line)", color: "var(--hb-tx)", border: "1px solid var(--hb-line2)", padding: 11, fontSize: 13 }}
+          onClick={() => { if (!printReceipt(b, rooms.find((r) => r.id === b.roomId), settings || {})) toast && toast("Autorise les pop-ups pour imprimer le reçu", "err"); }}>🧾 Reçu / facture (imprimer ou PDF)</button>
         {canDelete && <button className="btn" style={{ width: "100%", marginTop: 10, background: "rgba(239,68,68,.08)", color: "#ef4444", border: "1px solid rgba(239,68,68,.25)", padding: 11, fontSize: 13 }} onClick={() => onDelete(b.id)}>🗑 Supprimer définitivement cette réservation</button>}
       </div>
     </div>
@@ -614,19 +666,19 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
     toast(`✓ ${rows.length} réservation(s) exportée(s)`);
   };
 
-  const nb = { background: "#1e1e35", color: "#94a3b8", border: "1px solid #2d2d45", width: 32, height: 32, fontSize: 16, padding: 0 };
+  const nb = { background: "var(--hb-line)", color: "var(--hb-tx2)", border: "1px solid var(--hb-line2)", width: 32, height: 32, fontSize: 16, padding: 0 };
   return (
     <div className="fade-up">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.5px", marginBottom: 4 }}>Ventes chambres</h1>
-          <p style={{ color: "#475569", fontSize: 14 }}>Séparé du bar · classé par mois d'arrivée · le CA du dashboard = montant encaissé</p>
+          <p style={{ color: "var(--hb-tx4)", fontSize: 14 }}>Séparé du bar · classé par mois d'arrivée · le CA du dashboard = montant encaissé</p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button className="btn" style={nb} onClick={() => shift(-1)}>‹</button>
-          <div style={{ background: "#16162a", border: "1px solid #2d2d45", borderRadius: 10, padding: "7px 16px", fontWeight: 700, fontSize: 14, minWidth: 150, textAlign: "center" }}>{MOIS_FR[m - 1]} {y}</div>
+          <div style={{ background: "var(--hb-card)", border: "1px solid var(--hb-line2)", borderRadius: 10, padding: "7px 16px", fontWeight: 700, fontSize: 14, minWidth: 150, textAlign: "center" }}>{MOIS_FR[m - 1]} {y}</div>
           <button className="btn" style={nb} onClick={() => shift(1)}>›</button>
-          <button className="btn" style={{ background: "#1e1e35", color: "#4ade80", border: "1px solid #2d2d45", padding: "8px 14px", fontSize: 12, marginLeft: 4 }} onClick={exportCsv}>⬇ CSV du mois</button>
+          <button className="btn" style={{ background: "var(--hb-line)", color: "#4ade80", border: "1px solid var(--hb-line2)", padding: "8px 14px", fontSize: 12, marginLeft: 4 }} onClick={exportCsv}>⬇ CSV du mois</button>
         </div>
       </div>
 
@@ -636,9 +688,9 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
           ["Reste à encaisser", money(rest), rest > 0 ? "#fb923c" : "#4ade80", rest > 0 ? "à relancer" : "Tout est soldé ✓"],
           ["Occupation", occ == null ? "—" : `${occ}%`, "#a78bfa", `${nightsOcc} nuit(s) sur ${activeRooms.length * dim}`]].map(([l, v, c, sub]) => (
           <div key={l} className="stat" style={{ padding: 16, "--c": c }}>
-            <div style={{ fontSize: 10, color: "#334155", fontWeight: 700, letterSpacing: 1, marginBottom: 8 }}>{l.toUpperCase()}</div>
+            <div style={{ fontSize: 10, color: "var(--hb-tx5)", fontWeight: 700, letterSpacing: 1, marginBottom: 8 }}>{l.toUpperCase()}</div>
             <div style={{ fontSize: 21, fontWeight: 800, color: c, marginBottom: 3 }}>{v}</div>
-            <div style={{ fontSize: 12, color: "#475569" }}>{sub}</div>
+            <div style={{ fontSize: 12, color: "var(--hb-tx4)" }}>{sub}</div>
           </div>))}
       </div>
       <div className="kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 22 }}>
@@ -647,7 +699,7 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
           ["Avec petit-déj", `${live.filter((b) => b.breakfast).length} séjour(s)`, "#f472b6"],
           ["Panier moyen", live.length ? money(ca / live.length) : "—", "#38bdf8"]].map(([l, v, c]) => (
           <div key={l} className="stat" style={{ padding: 14, "--c": c }}>
-            <div style={{ fontSize: 10, color: "#334155", fontWeight: 700, letterSpacing: 1, marginBottom: 6 }}>{l.toUpperCase()}</div>
+            <div style={{ fontSize: 10, color: "var(--hb-tx5)", fontWeight: 700, letterSpacing: 1, marginBottom: 6 }}>{l.toUpperCase()}</div>
             <div style={{ fontSize: 15, fontWeight: 800, color: c }}>{v}</div>
           </div>))}
       </div>
@@ -656,13 +708,13 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
         <div className="card" style={{ padding: 20, overflowX: "auto" }}>
           <h2 style={{ fontWeight: 700, fontSize: 14, marginBottom: 14 }}>🛏️ Par chambre</h2>
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 520 }}>
-            <thead><tr style={{ borderBottom: "1px solid #1e1e35" }}>
-              {["Chambre", "Résa", "Nuits", "Heures", "Occup.", "Facturé", "Encaissé"].map((h) => <th key={h} style={{ padding: "8px 8px", textAlign: h === "Chambre" ? "left" : "right", fontSize: 10, color: "#475569", letterSpacing: .8 }}>{h.toUpperCase()}</th>)}
+            <thead><tr style={{ borderBottom: "1px solid var(--hb-line)" }}>
+              {["Chambre", "Résa", "Nuits", "Heures", "Occup.", "Facturé", "Encaissé"].map((h) => <th key={h} style={{ padding: "8px 8px", textAlign: h === "Chambre" ? "left" : "right", fontSize: 10, color: "var(--hb-tx4)", letterSpacing: .8 }}>{h.toUpperCase()}</th>)}
             </tr></thead>
             <tbody>
-              {perRoom.length === 0 && <tr><td colSpan={7} style={{ padding: 20, textAlign: "center", color: "#334155", fontSize: 13 }}>Aucune chambre</td></tr>}
+              {perRoom.length === 0 && <tr><td colSpan={7} style={{ padding: 20, textAlign: "center", color: "var(--hb-tx5)", fontSize: 13 }}>Aucune chambre</td></tr>}
               {perRoom.map(({ r, n, nights, hours, ca: rca, paid: rpaid, occ: ro }) => (
-                <tr key={r.id} style={{ borderBottom: "1px solid #1e1e3530", opacity: r.active === false ? .55 : 1 }}>
+                <tr key={r.id} style={{ borderBottom: "1px solid color-mix(in srgb, var(--hb-line) 19%, transparent)", opacity: r.active === false ? .55 : 1 }}>
                   <td style={{ padding: "10px 8px", fontWeight: 700, fontSize: 13 }}>{r.name}{canHour(r) ? " ⏱" : ""}</td>
                   <td style={{ padding: "10px 8px", textAlign: "right", fontSize: 13 }}>{n}</td>
                   <td style={{ padding: "10px 8px", textAlign: "right", fontSize: 13 }}>{nights}</td>
@@ -676,43 +728,43 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
         </div>
         <div className="card" style={{ padding: 20 }}>
           <h2 style={{ fontWeight: 700, fontSize: 14, marginBottom: 14 }}>💳 Encaissements par mode</h2>
-          {Object.keys(byMode).length === 0 ? <p style={{ color: "#334155", fontSize: 13 }}>Aucun paiement enregistré ce mois</p>
+          {Object.keys(byMode).length === 0 ? <p style={{ color: "var(--hb-tx5)", fontSize: 13 }}>Aucun paiement enregistré ce mois</p>
             : Object.entries(byMode).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
-              <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid #1e1e3530", fontSize: 13 }}>
+              <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid color-mix(in srgb, var(--hb-line) 19%, transparent)", fontSize: 13 }}>
                 <span>{k}</span><b style={{ color: "#4ade80" }}>{money(v)}</b>
               </div>))}
         </div>
       </div>
 
       <h2 style={{ fontWeight: 700, fontSize: 15, marginBottom: 12 }}>💵 Paiements reçus ce mois ({pays.length})</h2>
-      {pays.length === 0 ? <div className="card" style={{ padding: 22, textAlign: "center", color: "#334155", marginBottom: 22 }}>Aucun paiement ce mois</div> : (
+      {pays.length === 0 ? <div className="card" style={{ padding: 22, textAlign: "center", color: "var(--hb-tx5)", marginBottom: 22 }}>Aucun paiement ce mois</div> : (
         <div className="card" style={{ overflow: "hidden", marginBottom: 22 }}>
           {pays.map((p, i) => (
-            <div key={`${p.b.id}_${p.id}_${i}`} onClick={() => onQuick(p.b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: i ? "1px solid #1e1e3540" : "none", cursor: "pointer", flexWrap: "wrap" }}>
+            <div key={`${p.b.id}_${p.id}_${i}`} onClick={() => onQuick(p.b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: i ? "1px solid color-mix(in srgb, var(--hb-line) 25%, transparent)" : "none", cursor: "pointer", flexWrap: "wrap" }}>
               <div style={{ width: 60, fontSize: 12, color: "#64748b", fontWeight: 700 }}>{fmtDay(p.date)}</div>
-              <div style={{ flex: 1, minWidth: 140, fontSize: 13 }}><b>{p.b.guest}</b> <span style={{ color: "#475569" }}>· {rooms.find((r) => r.id === p.b.roomId)?.name || p.b.roomName} · séjour du {fmtDay(p.b.start)}{p.b.status === "cancelled" ? " (annulé)" : ""}</span></div>
-              <span style={{ fontSize: 12, color: "#94a3b8" }}>{p.mode}</span>
+              <div style={{ flex: 1, minWidth: 140, fontSize: 13 }}><b>{p.b.guest}</b> <span style={{ color: "var(--hb-tx4)" }}>· {rooms.find((r) => r.id === p.b.roomId)?.name || p.b.roomName} · séjour du {fmtDay(p.b.start)}{p.b.status === "cancelled" ? " (annulé)" : ""}</span></div>
+              <span style={{ fontSize: 12, color: "var(--hb-tx2)" }}>{p.mode}</span>
               <b style={{ color: "#2dd4bf", minWidth: 110, textAlign: "right" }}>{money(p.amount)}</b>
             </div>))}
         </div>)}
 
       <h2 style={{ fontWeight: 700, fontSize: 15, marginBottom: 12 }}>Réservations du mois ({live.length})</h2>
-      {live.length === 0 ? <div className="card" style={{ padding: 36, textAlign: "center", color: "#334155" }}>Aucune réservation ce mois</div> : (
+      {live.length === 0 ? <div className="card" style={{ padding: 36, textAlign: "center", color: "var(--hb-tx5)" }}>Aucune réservation ce mois</div> : (
         <div className="card" style={{ overflow: "hidden" }}>
           {live.map((b, i) => {
             const st = STATUS[b.status] || STATUS.reserved, r2 = Math.max(0, (b.total || 0) - (b.paid || 0));
             return (
-              <div key={b.id} onClick={() => onQuick(b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 16px", borderTop: i ? "1px solid #1e1e3540" : "none", flexWrap: "wrap", cursor: "pointer" }}>
+              <div key={b.id} onClick={() => onQuick(b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 16px", borderTop: i ? "1px solid color-mix(in srgb, var(--hb-line) 25%, transparent)" : "none", flexWrap: "wrap", cursor: "pointer" }}>
                 <div style={{ width: 60, fontSize: 12, color: "#64748b", fontWeight: 700 }}>{fmtDay(b.start)}</div>
                 <div style={{ width: 70, fontWeight: 800, fontSize: 14 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</div>
                 <div style={{ flex: 1, minWidth: 140 }}>
                   <div style={{ fontWeight: 700, fontSize: 13 }}>{b.guest}{b.breakfast ? " 🍳" : ""}</div>
-                  <div style={{ fontSize: 12, color: "#475569" }}>{b.kind === "hour" ? `⏱ ${b.hours}h` : `🌙 ${b.nights} nuit(s)`} · {paymentsOf(b).length ? [...new Set(paymentsOf(b).map((p) => p.mode))].join(", ") : "—"}</div>
+                  <div style={{ fontSize: 12, color: "var(--hb-tx4)" }}>{b.kind === "hour" ? `⏱ ${b.hours}h` : `🌙 ${b.nights} nuit(s)`} · {paymentsOf(b).length ? [...new Set(paymentsOf(b).map((p) => p.mode))].join(", ") : "—"}</div>
                 </div>
                 <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
                 <div style={{ textAlign: "right", minWidth: 120 }}>
                   <div style={{ fontWeight: 800, color: "#2dd4bf" }}>{money(b.total)}</div>
-                  <div style={{ fontSize: 11, color: r2 > 0 ? "#fb923c" : "#475569" }}>{r2 > 0 ? `reste ${money(r2)}` : "payé ✓"}</div>
+                  <div style={{ fontSize: 11, color: r2 > 0 ? "#fb923c" : "var(--hb-tx4)" }}>{r2 > 0 ? `reste ${money(r2)}` : "payé ✓"}</div>
                 </div>
               </div>);
           })}
