@@ -172,13 +172,13 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                             </div>
                             <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: 0 }}>
                               <button onClick={(e) => { e.stopPropagation(); onAdvance(b); }} title={NEXT[b.status] ? `${STATUS[b.status].label} → passer à « ${STATUS[NEXT[b.status]].label} »` : STATUS[b.status].label}
-                                style={{ width: 30, height: 24, borderRadius: 8, border: `1.5px solid ${col}`, background: "rgba(0,0,0,.3)", color: "#fff", fontSize: 13, cursor: NEXT[b.status] ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>{ICON[b.status]}</button>
+                                style={{ width: 22, height: 18, borderRadius: 6, border: `1.5px solid ${col}`, background: "rgba(0,0,0,.3)", color: "#fff", fontSize: 10, cursor: NEXT[b.status] ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>{ICON[b.status]}</button>
                               {rest > 0 && right - left >= 150 && <button onClick={(e) => { e.stopPropagation(); onPay(b); }} title={`Encaisser le reste (${money(rest)})`}
-                                style={{ width: 30, height: 24, borderRadius: 8, border: "1.5px solid #4ade80", background: "rgba(74,222,128,.2)", color: "#fff", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>💰</button>}
+                                style={{ width: 22, height: 18, borderRadius: 6, border: "1.5px solid #4ade80", background: "rgba(74,222,128,.2)", color: "#fff", fontSize: 10, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>💰</button>}
                             </div>
                           </div>
                           {canDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(b.id); }} title="Supprimer la réservation"
-                            style={{ position: "absolute", top: -8, left: -8, width: 18, height: 18, borderRadius: "50%", border: "1.5px solid #0f0f17", background: "rgba(239,68,68,.9)", color: "#fff", fontSize: 10, fontWeight: 800, lineHeight: 1, cursor: "pointer", padding: 0, zIndex: 3 }}>✕</button>}
+                            style={{ position: "absolute", top: -7, left: -7, width: 16, height: 16, borderRadius: "50%", border: "1.5px solid #0f0f17", background: "rgba(239,68,68,.9)", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: 1, cursor: "pointer", padding: 0, zIndex: 3 }}>✕</button>}
                         </div>
                       );
                     })}
