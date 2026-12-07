@@ -16,6 +16,7 @@ export const STATUS = {
   done:      { label: "Terminée",  color: "#64748b" },
   cancelled: { label: "Annulée",   color: "#ef4444" },
 };
+export const canHour = (r) => !!r && (r.hourly !== undefined ? !!r.hourly : (r.priceHour || 0) > 0);
 const PAY_MODES = ["Espèces", "Mobile money", "Carte", "Virement"];
 const money = (n) => Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " FCFA";
 const fmtDay = (s) => parseD(s).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
@@ -134,6 +135,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                   <div style={{ width: LW, flexShrink: 0, position: "sticky", left: 0, zIndex: 3, background: "#15152a", padding: "8px 14px", display: "flex", flexDirection: "column", justifyContent: "center", height: RH }}>
                     <div style={{ fontWeight: 800, fontSize: 14 }}>{r.name}</div>
                     <div style={{ fontSize: 10, color: "#475569" }}>{r.type || "Chambre"} · {money(r.priceNight).replace(",00", "")}</div>
+                    {canHour(r) && <div title="Passage à l'heure possible" style={{ fontSize: 10, color: "#fb923c", fontWeight: 700 }}>⏱ à l'heure · {money(r.priceHour).replace(",00", "")}/h</div>}
                   </div>
                   <div style={{ position: "relative", width: N * CW, height: RH, flexShrink: 0, display: "flex" }}>
                     {days.map((d) => {
@@ -263,6 +265,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
 
   const save = async () => {
     if (!room) return toast("Choisis une chambre", "err");
+    if (f.kind === "hour" && !canHour(room)) return toast("Cette chambre n'est pas proposée à l'heure", "err");
     if (!f.guest.trim()) return toast("Nom du client requis", "err");
     if (!f.date) return toast("Date requise", "err");
     if (f.kind === "night" && (+f.nights < 1)) return toast("Au moins 1 nuit", "err");
@@ -287,12 +290,16 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
         <h2 style={{ fontWeight: 800, fontSize: 20, marginBottom: 18 }}>{f.id ? "Modifier la réservation" : "Nouvelle réservation"}</h2>
         <div style={{ display: "grid", gap: 14 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>{L("CHAMBRE")}<select className="input" value={f.roomId} onChange={(e) => set("roomId", +e.target.value || e.target.value)}>
-              {active.map((r) => <option key={r.id} value={r.id}>{r.name}{r.type ? ` — ${r.type}` : ""}</option>)}</select></div>
+            <div>{L("CHAMBRE")}<select className="input" value={f.roomId} onChange={(e) => { const id = +e.target.value || e.target.value; const r2 = rooms.find((x) => x.id === id); setF((x) => ({ ...x, roomId: id, kind: x.kind === "hour" && !canHour(r2) ? "night" : x.kind })); }}>
+              {active.map((r) => <option key={r.id} value={r.id}>{r.name}{r.type ? ` — ${r.type}` : ""}{canHour(r) ? "  ⏱" : ""}</option>)}</select></div>
             <div>{L("TYPE")}<div style={{ display: "flex", background: "#16162a", border: "1px solid #1e1e35", borderRadius: 10, padding: 3 }}>
-              {[["night", "🌙 Nuitée"], ["hour", "⏱ À l'heure"]].map(([k, lb]) => (
-                <button key={k} type="button" className="btn" onClick={() => set("kind", k)} style={{ flex: 1, padding: "8px 6px", fontSize: 13, borderRadius: 8, background: f.kind === k ? "linear-gradient(135deg,#4f46e5,#7c3aed)" : "transparent", color: f.kind === k ? "#fff" : "#64748b" }}>{lb}</button>))}
-            </div></div>
+              {[["night", "🌙 Nuitée"], ["hour", "⏱ À l'heure"]].map(([k, lb]) => {
+                const off = k === "hour" && !canHour(room);
+                return <button key={k} type="button" className="btn" disabled={off} onClick={() => set("kind", k)} title={off ? "Passage à l'heure non proposé pour cette chambre" : ""}
+                  style={{ flex: 1, padding: "8px 6px", fontSize: 13, borderRadius: 8, background: f.kind === k ? "linear-gradient(135deg,#4f46e5,#7c3aed)" : "transparent", color: f.kind === k ? "#fff" : "#64748b", opacity: off ? .35 : 1, cursor: off ? "not-allowed" : "pointer" }}>{lb}</button>;
+              })}
+            </div>
+            {!canHour(room) && <div style={{ fontSize: 11, color: "#475569", marginTop: 5 }}>⏱ À l'heure : non proposé pour cette chambre</div>}</div>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -349,7 +356,7 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
   const [list, setList] = useState(() => rooms.map((r) => ({ ...r })));
   const [st, setSt] = useState({ ...DEFAULT_SETTINGS, ...settings });
   const upd = (i, k, v) => setList((l) => l.map((r, j) => j === i ? { ...r, [k]: v } : r));
-  const add = () => setList((l) => [...l, { id: Date.now(), name: "", type: "Standard", capacity: 2, priceNight: "", priceHour: "", active: true }]);
+  const add = () => setList((l) => [...l, { id: Date.now(), name: "", type: "Standard", capacity: 2, priceNight: "", priceHour: "", hourly: false, active: true }]);
   const used = (id) => bookings.some((b) => b.roomId === id);
   const del = (i) => {
     const r = list[i];
@@ -359,7 +366,9 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
   const save = () => {
     if (list.some((r) => !String(r.name).trim())) return toast("Donne un nom ou un numéro à chaque chambre", "err");
     if (new Set(list.map((r) => String(r.name).trim().toLowerCase())).size !== list.length) return toast("Deux chambres ont le même nom", "err");
-    onSave(list.map((r) => ({ ...r, name: String(r.name).trim(), capacity: +r.capacity || 1, priceNight: +r.priceNight || 0, priceHour: +r.priceHour || 0 })),
+    const noPrice = list.find((r) => canHour(r) && !(+r.priceHour > 0));
+    if (noPrice) return toast(`Indique le prix par heure de ${noPrice.name} (ou décoche « à l'heure »)`, "err");
+    onSave(list.map((r) => ({ ...r, name: String(r.name).trim(), capacity: +r.capacity || 1, priceNight: +r.priceNight || 0, hourly: canHour(r), priceHour: canHour(r) ? (+r.priceHour || 0) : 0 })),
       { checkIn: st.checkIn || "14:00", checkOut: st.checkOut || "12:00", breakfastPrice: +st.breakfastPrice || 0 });
   };
   return (
@@ -384,8 +393,12 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
                 <div><label className="lbl">TYPE</label><input className="input" list="room-types" value={r.type || ""} onChange={(e) => upd(i, "type", e.target.value)} /></div>
                 <div><label className="lbl">PERS. MAX</label><input className="input no-arrows" type="number" min="1" value={r.capacity} onChange={(e) => upd(i, "capacity", e.target.value)} /></div>
                 <div><label className="lbl">PRIX / NUIT</label><input className="input no-arrows" type="number" min="0" value={r.priceNight} onChange={(e) => upd(i, "priceNight", e.target.value)} /></div>
-                <div><label className="lbl">PRIX / HEURE</label><input className="input no-arrows" type="number" min="0" value={r.priceHour} onChange={(e) => upd(i, "priceHour", e.target.value)} /></div>
+                {canHour(r) && <div><label className="lbl">PRIX / HEURE</label><input className="input no-arrows" type="number" min="0" value={r.priceHour} onChange={(e) => upd(i, "priceHour", e.target.value)} style={{ color: "#fb923c" }} /></div>}
               </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, cursor: "pointer", marginTop: 12, background: canHour(r) ? "rgba(251,146,60,.08)" : "transparent", border: `1px solid ${canHour(r) ? "rgba(251,146,60,.35)" : "#2d2d45"}`, borderRadius: 10, padding: "9px 12px", color: canHour(r) ? "#fb923c" : "#94a3b8", fontWeight: 600 }}>
+                <input type="checkbox" checked={canHour(r)} onChange={(e) => upd(i, "hourly", e.target.checked)} style={{ width: 18, height: 18 }} />
+                ⏱ Passage à l'heure autorisé pour cette chambre
+              </label>
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, alignItems: "center" }}>
                 <label style={{ fontSize: 13, color: "#94a3b8", cursor: "pointer", display: "flex", gap: 8, alignItems: "center" }}>
                   <input type="checkbox" checked={r.active !== false} onChange={(e) => upd(i, "active", e.target.checked)} /> Active (visible dans le planning)
