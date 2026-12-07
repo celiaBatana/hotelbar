@@ -162,6 +162,11 @@ service cloud.firestore {
     match /boutique_notes/{id}           { allow read, write: if true; }
     match /boutique_reappros/{id}        { allow read, write: if true; }
     match /boutique_investissements/{id} { allow read, write: if true; }
+
+    match /aeroport_produits/{id} { allow read, write: if true; }
+    match /aeroport_ventes/{id}   { allow read, write: if true; }
+    match /aeroport_depenses/{id} { allow read, write: if true; }
+    
     // ── HôtelBar : connexion admin / vendeur (collections hotelbar_*, sans effet sur les autres projets) ──
     function hbProfile() { return signedIn() && exists(/databases/$(database)/documents/hotelbar_users/$(request.auth.uid)); }
     function hbAdmin()   { return hbProfile() && get(/databases/$(database)/documents/hotelbar_users/$(request.auth.uid)).data.role == 'admin'; }
