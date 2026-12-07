@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Component } from "react";
 import { dbGet, dbSet, dbListen, watchAuth, getProfile, logout, waitPending } from "./firebase";
 import CSS from "./styles";
 import { LoginScreen, UsersModal, roleMeta } from "./Auth";
@@ -436,8 +436,6 @@ function Main({ me }) {
   const monthRoomRest  = Math.max(0,monthRoomBilled-monthRoomCA);
   const monthProfit    = monthCA+monthRoomCA-monthDepTotal;
   const monthTotalCA   = monthCA+monthRoomCA;
-  const prevTotalCA    = prevMonthCA+bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(prevMonth)).reduce((s,b)=>s+(b.paid||0),0);
-  const totalEvol      = prevTotalCA>0?Math.round(((monthTotalCA-prevTotalCA)/prevTotalCA)*100):null;
   const activeRooms    = rooms.filter(r=>r.active!==false).length;
   const dimMonth       = (()=>{ const [yy,mm]=dashMonth.split("-").map(Number); return new Date(yy,mm,0).getDate(); })();
   const occPct         = activeRooms>0?Math.round(nightsInMonth(bookings,dashMonth)/(activeRooms*dimMonth)*100):null;
@@ -453,6 +451,8 @@ function Main({ me }) {
   const prevMonth    = (()=>{ const [y,m]=dashMonth.split("-"); const d=new Date(+y,+m-2,1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; })();
   const prevMonthCA  = sales.filter(s=>s.date.startsWith(prevMonth)).reduce((s,x)=>s+x.amount,0);
   const caEvol       = prevMonthCA>0?Math.round(((monthCA-prevMonthCA)/prevMonthCA)*100):null;
+  const prevTotalCA    = prevMonthCA+bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(prevMonth)).reduce((s,b)=>s+(b.paid||0),0);
+  const totalEvol      = prevTotalCA>0?Math.round(((monthTotalCA-prevTotalCA)/prevTotalCA)*100):null;
   // Top ventes du mois (basé sur les ventes enregistrées)
   const monthTopMap  = {};
   monthSales.forEach(s=>{ if(!monthTopMap[s.productId]) monthTopMap[s.productId]={name:s.productName,qty:0,ca:0,productId:s.productId}; monthTopMap[s.productId].qty+=s.qty; monthTopMap[s.productId].ca+=s.amount; });
@@ -1539,6 +1539,24 @@ function Main({ me }) {
   );
 }
 
+class ErrorBoundary extends Component {
+  state = { err: null };
+  static getDerivedStateFromError(err) { return { err }; }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div style={{background:"#0f0f17",minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:20,fontFamily:"'Plus Jakarta Sans',sans-serif",color:"#e2e8f0"}}>
+        <div style={{maxWidth:420,textAlign:"center"}}>
+          <div style={{fontSize:42,marginBottom:10}}>⚠️</div>
+          <h2 style={{marginBottom:8}}>Un problème est survenu</h2>
+          <p style={{color:"#64748b",fontSize:14,marginBottom:18}}>L'affichage a rencontré une erreur. Recharge la page ; si ça continue, envoie ce message : <br/><code style={{color:"#f87171",fontSize:12}}>{String(this.state.err?.message||this.state.err).slice(0,160)}</code></p>
+          <button onClick={()=>window.location.reload()} style={{background:"linear-gradient(135deg,#4f46e5,#7c3aed)",color:"#fff",border:"none",borderRadius:10,padding:"12px 24px",fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Recharger</button>
+        </div>
+      </div>
+    );
+  }
+}
+
 /* ───────────── Authentification : choisit l'écran selon l'utilisateur ───────────── */
 export default function App() {
   const [state, setState] = useState({ status: "loading" }); // loading | out | in
@@ -1564,5 +1582,5 @@ export default function App() {
     </div>
   );
   if (state.status === "out") return <LoginScreen notice={notice}/>;
-  return <Main key={state.me.uid} me={state.me}/>;
+  return <ErrorBoundary><Main key={state.me.uid} me={state.me}/></ErrorBoundary>;
 }
