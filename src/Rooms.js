@@ -484,7 +484,7 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
   const occ = activeRooms.length ? Math.round(nightsOcc / (activeRooms.length * dim) * 100) : null;
   const perRoom = rooms.map((r) => {
     const rb = live.filter((b) => b.roomId === r.id);
-    return { r, n: rb.length, nights: sum(rb.filter((b) => b.kind === "night"), (b) => b.nights), hours: sum(rb.filter((b) => b.kind === "hour"), (b) => b.hours), ca: sum(rb, (b) => b.total),
+    return { r, n: rb.length, paid: sum(rb, (b) => b.paid), nights: sum(rb.filter((b) => b.kind === "night"), (b) => b.nights), hours: sum(rb.filter((b) => b.kind === "hour"), (b) => b.hours), ca: sum(rb, (b) => b.total),
       occ: Math.round(nightsInMonth(bookings.filter((b) => b.roomId === r.id), month) / dim * 100) };
   }).filter((x) => x.n > 0 || x.r.active !== false).sort((a, b) => b.ca - a.ca);
   const byMode = {};
@@ -510,7 +510,7 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.5px", marginBottom: 4 }}>Ventes chambres</h1>
-          <p style={{ color: "#475569", fontSize: 14 }}>Séparé du bar · classé par mois d'arrivée</p>
+          <p style={{ color: "#475569", fontSize: 14 }}>Séparé du bar · classé par mois d'arrivée · le CA du dashboard = montant encaissé</p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button className="btn" style={nb} onClick={() => shift(-1)}>‹</button>
@@ -521,8 +521,8 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
       </div>
 
       <div className="kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 14 }}>
-        {[["CA chambres", money(ca), "#2dd4bf", `${live.length} réservation(s)${cancelled ? ` · ${cancelled} annulée(s)` : ""}`],
-          ["Encaissé", money(paid), "#4ade80", ca > 0 ? `${Math.round(paid / ca * 100)}% du CA` : "—"],
+        {[["Encaissé", money(paid), "#2dd4bf", `${live.length} réservation(s)${cancelled ? ` · ${cancelled} annulée(s)` : ""}`],
+          ["Facturé (total des résa)", money(ca), "#4ade80", ca > 0 ? `${Math.round(paid / ca * 100)}% déjà encaissé` : "—"],
           ["Reste à encaisser", money(rest), rest > 0 ? "#fb923c" : "#4ade80", rest > 0 ? "à relancer" : "Tout est soldé ✓"],
           ["Occupation", occ == null ? "—" : `${occ}%`, "#a78bfa", `${nightsOcc} nuit(s) sur ${activeRooms.length * dim}`]].map(([l, v, c, sub]) => (
           <div key={l} className="stat" style={{ padding: 16, "--c": c }}>
@@ -545,20 +545,21 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
       <div className="two-col" style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 18, marginBottom: 22 }}>
         <div className="card" style={{ padding: 20, overflowX: "auto" }}>
           <h2 style={{ fontWeight: 700, fontSize: 14, marginBottom: 14 }}>🛏️ Par chambre</h2>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 380 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 520 }}>
             <thead><tr style={{ borderBottom: "1px solid #1e1e35" }}>
-              {["Chambre", "Résa", "Nuits", "Heures", "Occup.", "CA"].map((h) => <th key={h} style={{ padding: "8px 8px", textAlign: h === "Chambre" ? "left" : "right", fontSize: 10, color: "#475569", letterSpacing: .8 }}>{h.toUpperCase()}</th>)}
+              {["Chambre", "Résa", "Nuits", "Heures", "Occup.", "Facturé", "Encaissé"].map((h) => <th key={h} style={{ padding: "8px 8px", textAlign: h === "Chambre" ? "left" : "right", fontSize: 10, color: "#475569", letterSpacing: .8 }}>{h.toUpperCase()}</th>)}
             </tr></thead>
             <tbody>
-              {perRoom.length === 0 && <tr><td colSpan={6} style={{ padding: 20, textAlign: "center", color: "#334155", fontSize: 13 }}>Aucune chambre</td></tr>}
-              {perRoom.map(({ r, n, nights, hours, ca: rca, occ: ro }) => (
+              {perRoom.length === 0 && <tr><td colSpan={7} style={{ padding: 20, textAlign: "center", color: "#334155", fontSize: 13 }}>Aucune chambre</td></tr>}
+              {perRoom.map(({ r, n, nights, hours, ca: rca, paid: rpaid, occ: ro }) => (
                 <tr key={r.id} style={{ borderBottom: "1px solid #1e1e3530", opacity: r.active === false ? .55 : 1 }}>
                   <td style={{ padding: "10px 8px", fontWeight: 700, fontSize: 13 }}>{r.name}{canHour(r) ? " ⏱" : ""}</td>
                   <td style={{ padding: "10px 8px", textAlign: "right", fontSize: 13 }}>{n}</td>
                   <td style={{ padding: "10px 8px", textAlign: "right", fontSize: 13 }}>{nights}</td>
                   <td style={{ padding: "10px 8px", textAlign: "right", fontSize: 13 }}>{hours || "—"}</td>
                   <td style={{ padding: "10px 8px", textAlign: "right", fontSize: 13, color: "#a78bfa" }}>{ro}%</td>
-                  <td style={{ padding: "10px 8px", textAlign: "right", fontWeight: 800, color: "#2dd4bf", fontSize: 13 }}>{money(rca)}</td>
+                  <td style={{ padding: "10px 8px", textAlign: "right", fontSize: 13, color: "#64748b" }}>{money(rca)}</td>
+                  <td style={{ padding: "10px 8px", textAlign: "right", fontWeight: 800, color: "#2dd4bf", fontSize: 13 }}>{money(rpaid)}</td>
                 </tr>))}
             </tbody>
           </table>

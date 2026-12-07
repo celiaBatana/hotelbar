@@ -430,10 +430,13 @@ function Main({ me }) {
   const monthDepManual = depenses.filter(d=>d.date.startsWith(dashMonth)).reduce((s,x)=>s+x.amount,0);
   const monthRestock   = reappros.filter(r=>r.date.startsWith(dashMonth)).reduce((s,x)=>s+(x.cost||0),0);
   const monthDepTotal  = monthDepManual+monthRestock;
-  const monthRoomCA    = bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(dashMonth)).reduce((s,b)=>s+(b.total||0),0);
+  const monthRoomBook  = bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(dashMonth));
+  const monthRoomBilled= monthRoomBook.reduce((s,b)=>s+(b.total||0),0);
+  const monthRoomCA    = monthRoomBook.reduce((s,b)=>s+(b.paid||0),0); // encaissé
+  const monthRoomRest  = Math.max(0,monthRoomBilled-monthRoomCA);
   const monthProfit    = monthCA+monthRoomCA-monthDepTotal;
   const monthTotalCA   = monthCA+monthRoomCA;
-  const prevTotalCA    = prevMonthCA+bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(prevMonth)).reduce((s,b)=>s+(b.total||0),0);
+  const prevTotalCA    = prevMonthCA+bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(prevMonth)).reduce((s,b)=>s+(b.paid||0),0);
   const totalEvol      = prevTotalCA>0?Math.round(((monthTotalCA-prevTotalCA)/prevTotalCA)*100):null;
   const activeRooms    = rooms.filter(r=>r.active!==false).length;
   const dimMonth       = (()=>{ const [yy,mm]=dashMonth.split("-").map(Number); return new Date(yy,mm,0).getDate(); })();
@@ -558,9 +561,9 @@ function Main({ me }) {
                         <div style={{fontSize:12,color:"#475569"}}>{monthTotalCA>0?Math.round(monthCA/monthTotalCA*100):0}% du total</div>
                       </div>
                       <div onClick={()=>setView("roomsales")} style={{cursor:"pointer"}}>
-                        <div style={{fontSize:11,color:"#475569",fontWeight:700,letterSpacing:.8}}>🛏️ CHAMBRES</div>
+                        <div style={{fontSize:11,color:"#475569",fontWeight:700,letterSpacing:.8}}>🛏️ CHAMBRES (ENCAISSÉ)</div>
                         <div style={{fontSize:20,fontWeight:800,color:"#2dd4bf"}}>{fmtEur(monthRoomCA)}</div>
-                        <div style={{fontSize:12,color:"#475569"}}>{monthTotalCA>0?Math.round(monthRoomCA/monthTotalCA*100):0}% du total</div>
+                        <div style={{fontSize:12,color:"#475569"}}>{monthTotalCA>0?Math.round(monthRoomCA/monthTotalCA*100):0}% du total{monthRoomRest>0?<span style={{color:"#fb923c"}}> · reste {fmtEur(monthRoomRest)} à encaisser</span>:""}</div>
                       </div>
                     </div>
                   </div>
@@ -593,9 +596,9 @@ function Main({ me }) {
               {isAdmin&&(
                 <div className="kpi-grid" style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:18,marginBottom:26}}>
                   {[
-                    {label:"CA chambres",val:fmtEur(monthRoomCA),sub:`${bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(dashMonth)).length} réservation(s)`,color:"#2dd4bf",icon:"🛏️"},
+                    {label:"Chambres encaissé",val:fmtEur(monthRoomCA),sub:`${monthRoomBook.length} résa · facturé ${fmtEur(monthRoomBilled)}`,color:"#2dd4bf",icon:"🛏️"},
                     {label:"Dépenses du mois",val:fmtEur(monthDepTotal),sub:`dont ${fmtEur(monthRestock)} d'achats stock`,color:"#fb923c",icon:"💸"},
-                    {label:"Bénéfice",val:fmtEur(monthProfit),sub:monthProfit>=0?"bar + chambres − dépenses ✓":"Dépenses supérieures aux ventes",color:monthProfit>=0?"#4ade80":"#ef4444",icon:"📈"},
+                    {label:"Bénéfice",val:fmtEur(monthProfit),sub:monthProfit>=0?"encaissé − dépenses ✓":"Dépenses supérieures aux encaissements",color:monthProfit>=0?"#4ade80":"#ef4444",icon:"📈"},
                     {label:"Occupation",val:occPct==null?"—":`${occPct}%`,sub:occPct==null?"Aucune chambre configurée":`${nightsInMonth(bookings,dashMonth)} nuit(s) sur ${activeRooms*dimMonth}`,color:"#a78bfa",icon:"🏨"},
                   ].map((k,i)=>(
                     <div key={i} className="stat" style={{"--c":k.color,cursor:[0,1,3].includes(i)?"pointer":"default"}} onClick={i===1?()=>{setDepMonth(dashMonth);setView("depenses");}:i===0?()=>setView("roomsales"):i===3?()=>setView("planning"):undefined}>
