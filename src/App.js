@@ -432,6 +432,9 @@ function Main({ me }) {
   const monthDepTotal  = monthDepManual+monthRestock;
   const monthRoomCA    = bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(dashMonth)).reduce((s,b)=>s+(b.total||0),0);
   const monthProfit    = monthCA+monthRoomCA-monthDepTotal;
+  const monthTotalCA   = monthCA+monthRoomCA;
+  const prevTotalCA    = prevMonthCA+bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(prevMonth)).reduce((s,b)=>s+(b.total||0),0);
+  const totalEvol      = prevTotalCA>0?Math.round(((monthTotalCA-prevTotalCA)/prevTotalCA)*100):null;
   const activeRooms    = rooms.filter(r=>r.active!==false).length;
   const dimMonth       = (()=>{ const [yy,mm]=dashMonth.split("-").map(Number); return new Date(yy,mm,0).getDate(); })();
   const occPct         = activeRooms>0?Math.round(nightsInMonth(bookings,dashMonth)/(activeRooms*dimMonth)*100):null;
@@ -539,6 +542,34 @@ function Main({ me }) {
                     onClick={()=>{ const n=new Date();setDashMonth(`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}`); }}>Aujourd'hui</button>
                 </div>
               </div>
+
+              {isAdmin&&(
+                <div className="card" style={{padding:"22px 24px",marginBottom:22,background:"linear-gradient(135deg,#1e1b4b,#16162a 60%)",border:"1px solid #312e81"}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",flexWrap:"wrap",gap:12,marginBottom:16}}>
+                    <div>
+                      <div style={{fontSize:11,color:"#818cf8",fontWeight:700,letterSpacing:1,marginBottom:6}}>CA TOTAL — {monthLabel.toUpperCase()}</div>
+                      <div style={{fontSize:34,fontWeight:800,letterSpacing:"-1px",lineHeight:1.1}}>{fmtEur(monthTotalCA)}</div>
+                      {totalEvol!==null&&<div style={{fontSize:13,marginTop:6,color:totalEvol>=0?"#4ade80":"#ef4444",fontWeight:600}}>{totalEvol>=0?"▲":"▼"} {Math.abs(totalEvol)}% vs mois précédent</div>}
+                    </div>
+                    <div style={{display:"flex",gap:26,flexWrap:"wrap"}}>
+                      <div onClick={()=>setView("top")} style={{cursor:"pointer"}}>
+                        <div style={{fontSize:11,color:"#475569",fontWeight:700,letterSpacing:.8}}>🍹 BAR</div>
+                        <div style={{fontSize:20,fontWeight:800,color:"#818cf8"}}>{fmtEur(monthCA)}</div>
+                        <div style={{fontSize:12,color:"#475569"}}>{monthTotalCA>0?Math.round(monthCA/monthTotalCA*100):0}% du total</div>
+                      </div>
+                      <div onClick={()=>setView("roomsales")} style={{cursor:"pointer"}}>
+                        <div style={{fontSize:11,color:"#475569",fontWeight:700,letterSpacing:.8}}>🛏️ CHAMBRES</div>
+                        <div style={{fontSize:20,fontWeight:800,color:"#2dd4bf"}}>{fmtEur(monthRoomCA)}</div>
+                        <div style={{fontSize:12,color:"#475569"}}>{monthTotalCA>0?Math.round(monthRoomCA/monthTotalCA*100):0}% du total</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{display:"flex",height:10,borderRadius:6,overflow:"hidden",background:"#1e1e35"}}>
+                    <div style={{width:`${monthTotalCA>0?monthCA/monthTotalCA*100:0}%`,background:"linear-gradient(90deg,#4f46e5,#818cf8)",transition:"width .4s"}}/>
+                    <div style={{width:`${monthTotalCA>0?monthRoomCA/monthTotalCA*100:0}%`,background:"linear-gradient(90deg,#14b8a6,#2dd4bf)",transition:"width .4s"}}/>
+                  </div>
+                </div>
+              )}
 
               {/* KPIs du mois */}
               <div className="kpi-grid" style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:18,marginBottom:26}}>
