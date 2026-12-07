@@ -20,6 +20,24 @@ export const canHour = (r) => !!r && (r.hourly !== undefined ? !!r.hourly : (r.p
 export const NEXT = { reserved: "in", in: "done" };
 const ICON = { reserved: "🕒", in: "🛎", done: "🏁", cancelled: "✕" };
 const PAY_MODES = ["Espèces", "Mobile money", "Carte", "Virement"];
+
+/* Paiements d'une réservation : liste datée { id, date: "YYYY-MM-DD", amount, mode, by }.
+   Anciennes réservations (un seul montant « paid ») : converties à la volée en un paiement daté de la création. */
+export const paymentsOf = (b) => {
+  if (Array.isArray(b.payments)) return b.payments;
+  return (b.paid || 0) > 0 ? [{ id: "legacy", date: String(b.createdAt || b.start || todayStr()).slice(0, 10), amount: b.paid, mode: b.payMode || "Espèces", by: b.by || "", legacy: true }] : [];
+};
+export const sumPayments = (arr) => arr.reduce((s, p) => s + (+p.amount || 0), 0);
+/** Paiements reçus pendant un mois (« YYYY-MM »), toutes réservations confondues */
+export const paymentsInMonth = (bookings, month) =>
+  bookings.flatMap((b) => paymentsOf(b).filter((p) => String(p.date).startsWith(month)).map((p) => ({ ...p, b })));
+/** Patch « encaisser le reste » */
+export const payRest = (cur, who) => {
+  const rest = Math.max(0, (cur.total || 0) - (cur.paid || 0));
+  if (rest <= 0) return {};
+  const pays = [...paymentsOf(cur), { id: Date.now(), date: todayStr(), amount: rest, mode: cur.payMode || "Espèces", by: who || "" }];
+  return { payments: pays, paid: sumPayments(pays) };
+};
 const money = (n) => Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " FCFA";
 const fmtDay = (s) => parseD(s).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
 const hhmm = (iso) => iso.slice(11, 16);
@@ -271,17 +289,19 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
     guest: draft.guest || "",
     phone: draft.phone || "",
     totalManual: draft.manualTotal != null ? String(draft.manualTotal) : "",
-    paid: draft.paid != null ? String(draft.paid) : "",
-    payMode: draft.payMode || "Espèces",
     status: draft.status || "reserved",
     note: draft.note || "",
   }));
   const [busy, setBusy] = useState(false);
+  const [pays, setPays] = useState(() => paymentsOf(draft));
+  const [np, setNp] = useState({ amount: "", mode: draft.payMode || "Espèces", date: todayStr() });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const room = rooms.find((r) => r.id === f.roomId);
   const auto = autoTotal(f, room, settings);
   const total = f.totalManual !== "" && !isNaN(+f.totalManual) ? +f.totalManual : auto;
-  const paid = +f.paid || 0;
+  const pendingPay = +np.amount > 0 ? [{ id: Date.now(), date: np.date || todayStr(), amount: +np.amount, mode: np.mode }] : [];
+  const allPays = [...pays, ...pendingPay];
+  const paid = sumPayments(allPays);
   const t = f.date ? buildTimes(f, settings) : null;
   const L = (txt) => <label className="lbl">{txt}</label>;
 
@@ -298,7 +318,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
       id: f.id || Date.now(), roomId: room.id, roomName: room.name, kind: f.kind, date: f.date, time: f.kind === "hour" ? f.time : null,
       nights: f.kind === "night" ? +f.nights : 0, hours: f.kind === "hour" ? +f.hours : 0, start, end,
       persons: +f.persons || 1, breakfast: f.kind === "night" && f.breakfast, guest: f.guest.trim(), phone: f.phone.trim(),
-      total, paid, payMode: f.payMode, status: f.status, note: f.note.trim(),
+      total, paid, payments: allPays, payMode: allPays.length ? allPays[allPays.length - 1].mode : np.mode, status: f.status, note: f.note.trim(),
       createdAt: draft.createdAt, by: draft.by,
     };
     const err = await onSave(b);
@@ -350,9 +370,25 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>{L("PRIX TOTAL (FCFA)")}<input className="input no-arrows" type="number" min="0" value={f.totalManual} onChange={(e) => set("totalManual", e.target.value)} placeholder={`${auto} (auto)`} style={{ color: f.totalManual !== "" ? "#f59e0b" : "#e2e8f0" }} /></div>
-            <div>{L("DÉJÀ PAYÉ (FCFA)")}<input className="input no-arrows" type="number" min="0" value={f.paid} onChange={(e) => set("paid", e.target.value)} placeholder="0" /></div>
-            <div>{L("MODE DE PAIEMENT")}<select className="input" value={f.payMode} onChange={(e) => set("payMode", e.target.value)}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select></div>
             <div>{L("STATUT")}<select className="input" value={f.status} onChange={(e) => set("status", e.target.value)}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
+          </div>
+          <div style={{ background: "#1a1a2e", border: "1px solid #2d2d45", borderRadius: 12, padding: 12 }}>
+            {L("PAIEMENTS REÇUS")}
+            {pays.length === 0 && <div style={{ fontSize: 12, color: "#475569", padding: "2px 0 8px" }}>Aucun paiement pour l'instant</div>}
+            {pays.map((p, i) => (
+              <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderBottom: "1px solid #1e1e3540", fontSize: 13 }}>
+                <span style={{ color: "#64748b", width: 52, flexShrink: 0 }}>{fmtDay(p.date)}</span>
+                <b style={{ color: "#4ade80", flex: 1 }}>{money(p.amount)}</b>
+                <span style={{ color: "#94a3b8", fontSize: 12 }}>{p.mode}</span>
+                <button type="button" className="icon-btn" title="Retirer ce paiement" style={{ color: "#ef4444" }} onClick={() => setPays((l) => l.filter((_, j) => j !== i))}>✕</button>
+              </div>))}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+              <input className="input no-arrows" type="number" min="0" placeholder="Montant reçu (FCFA)" value={np.amount} onChange={(e) => setNp((x) => ({ ...x, amount: e.target.value }))} />
+              <select className="input" value={np.mode} onChange={(e) => setNp((x) => ({ ...x, mode: e.target.value }))}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select>
+              <input className="input" type="date" value={np.date} onChange={(e) => setNp((x) => ({ ...x, date: e.target.value }))} />
+              {total - sumPayments(pays) > 0 && <button type="button" className="btn" style={{ background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1px solid rgba(74,222,128,.3)", fontSize: 12 }} onClick={() => setNp((x) => ({ ...x, amount: String(total - sumPayments(pays)) }))}>= le reste</button>}
+            </div>
+            <div style={{ fontSize: 11, color: "#475569", marginTop: 6 }}>Le montant saisi est enregistré avec la date choisie quand tu valides la réservation.</div>
           </div>
           <div>{L("NOTE")}<input className="input" value={f.note} onChange={(e) => set("note", e.target.value)} placeholder="Optionnel" /></div>
 
@@ -466,6 +502,10 @@ export function QuickModal({ b, rooms, onPatch, onEdit, onClose, onDelete, canDe
           <span>Payé <b>{money(b.paid)}</b></span>
           <span style={{ color: rest > 0 ? "#fb923c" : "#4ade80" }}>{rest > 0 ? `Reste ${money(rest)}` : "Soldé ✓"}</span>
         </div>
+        {paymentsOf(b).length > 0 && (
+          <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12 }}>
+            {paymentsOf(b).map((p, i) => <div key={p.id || i} style={{ display: "flex", justifyContent: "space-between", padding: "2px 2px" }}><span>{fmtDay(p.date)} · {p.mode}</span><b style={{ color: "#4ade80" }}>{money(p.amount)}</b></div>)}
+          </div>)}
         <label className="lbl">CHANGER LE STATUT</label>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
           {acts.map(([k, lb]) => {
@@ -476,7 +516,7 @@ export function QuickModal({ b, rooms, onPatch, onEdit, onClose, onDelete, canDe
         </div>
         {rest > 0 && b.status !== "cancelled" && (
           <button className="btn" style={{ width: "100%", background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1.5px solid rgba(74,222,128,.35)", padding: 13, fontSize: 14, marginBottom: 12 }}
-            onClick={() => onPatch(b.id, { paid: b.total }, `${roomName} : solde encaissé`)}>💰 Encaisser le reste ({money(rest)})</button>)}
+            onClick={() => onPatch(b.id, (cur, who) => payRest(cur, who), `${roomName} : solde encaissé`)}>💰 Encaisser le reste ({money(rest)})</button>)}
         <div style={{ display: "flex", gap: 10 }}>
           <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 12, border: "1px solid #2d2d45" }} onClick={onClose}>Fermer</button>
           <button className="btn" style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 12 }} onClick={() => onEdit(b)}>✏️ Modifier les détails</button>
@@ -499,26 +539,27 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
   const live = bookings.filter((b) => b.status !== "cancelled" && b.start.startsWith(month)).sort((a, b) => a.start.localeCompare(b.start));
   const cancelled = bookings.filter((b) => b.status === "cancelled" && b.start.startsWith(month)).length;
   const sum = (arr, f) => arr.reduce((s, x) => s + (f(x) || 0), 0);
-  const ca = sum(live, (b) => b.total), paid = sum(live, (b) => b.paid), rest = sum(live, (b) => Math.max(0, (b.total || 0) - (b.paid || 0)));
+  const pays = paymentsInMonth(bookings, month).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const ca = sum(live, (b) => b.total), paid = sum(pays, (p) => p.amount), paidLive = sum(live, (b) => b.paid), rest = sum(live, (b) => Math.max(0, (b.total || 0) - (b.paid || 0)));
   const nightB = live.filter((b) => b.kind === "night"), hourB = live.filter((b) => b.kind === "hour");
   const activeRooms = rooms.filter((r) => r.active !== false);
   const nightsOcc = nightsInMonth(bookings, month);
   const occ = activeRooms.length ? Math.round(nightsOcc / (activeRooms.length * dim) * 100) : null;
   const perRoom = rooms.map((r) => {
     const rb = live.filter((b) => b.roomId === r.id);
-    return { r, n: rb.length, paid: sum(rb, (b) => b.paid), nights: sum(rb.filter((b) => b.kind === "night"), (b) => b.nights), hours: sum(rb.filter((b) => b.kind === "hour"), (b) => b.hours), ca: sum(rb, (b) => b.total),
+    return { r, n: rb.length, paid: sum(pays.filter((p) => p.b.roomId === r.id), (p) => p.amount), nights: sum(rb.filter((b) => b.kind === "night"), (b) => b.nights), hours: sum(rb.filter((b) => b.kind === "hour"), (b) => b.hours), ca: sum(rb, (b) => b.total),
       occ: Math.round(nightsInMonth(bookings.filter((b) => b.roomId === r.id), month) / dim * 100) };
   }).filter((x) => x.n > 0 || x.r.active !== false).sort((a, b) => b.ca - a.ca);
   const byMode = {};
-  live.forEach((b) => { if (b.paid > 0) byMode[b.payMode || "—"] = (byMode[b.payMode || "—"] || 0) + b.paid; });
+  pays.forEach((p) => { byMode[p.mode || "—"] = (byMode[p.mode || "—"] || 0) + (+p.amount || 0); });
 
   const exportCsv = () => {
     if (!live.length) return toast("Rien à exporter", "err");
     const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const num = (n) => String(Math.round((n || 0) * 100) / 100).replace(".", ",");
-    const head = ["Arrivée", "Départ", "Chambre", "Client", "Téléphone", "Type", "Nuits", "Heures", "Personnes", "Petit-déj", "Total", "Payé", "Reste", "Mode", "Statut", "Saisi par"];
+    const head = ["Arrivée", "Départ", "Chambre", "Client", "Téléphone", "Type", "Nuits", "Heures", "Personnes", "Petit-déj", "Total", "Payé (cumul)", "Reste", "Paiements", "Statut", "Saisi par"];
     const rows = live.map((b) => [b.start.replace("T", " "), b.end.replace("T", " "), rooms.find((r) => r.id === b.roomId)?.name || b.roomName, b.guest, b.phone || "", b.kind === "hour" ? "À l'heure" : "Nuitée",
-      b.nights || "", b.hours || "", b.persons, b.breakfast ? "oui" : "non", num(b.total), num(b.paid), num(Math.max(0, b.total - b.paid)), b.payMode || "", (STATUS[b.status] || STATUS.reserved).label, b.by || ""]);
+      b.nights || "", b.hours || "", b.persons, b.breakfast ? "oui" : "non", num(b.total), num(b.paid), num(Math.max(0, b.total - b.paid)), paymentsOf(b).map((p) => `${p.date} ${p.mode} ${p.amount}`).join(" + "), (STATUS[b.status] || STATUS.reserved).label, b.by || ""]);
     const csv = "\uFEFF" + [head, ...rows].map((r) => r.map(esc).join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = `hotelbar_chambres_${month}.csv`;
@@ -543,8 +584,8 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
       </div>
 
       <div className="kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 14 }}>
-        {[["Encaissé", money(paid), "#2dd4bf", `${live.length} réservation(s)${cancelled ? ` · ${cancelled} annulée(s)` : ""}`],
-          ["Facturé (total des résa)", money(ca), "#4ade80", ca > 0 ? `${Math.round(paid / ca * 100)}% déjà encaissé` : "—"],
+        {[["Encaissé", money(paid), "#2dd4bf", `${pays.length} paiement(s) reçu(s) ce mois`],
+          ["Facturé (total des résa)", money(ca), "#4ade80", ca > 0 ? `${Math.round(paidLive / ca * 100)}% des séjours déjà encaissé` : "—"],
           ["Reste à encaisser", money(rest), rest > 0 ? "#fb923c" : "#4ade80", rest > 0 ? "à relancer" : "Tout est soldé ✓"],
           ["Occupation", occ == null ? "—" : `${occ}%`, "#a78bfa", `${nightsOcc} nuit(s) sur ${activeRooms.length * dim}`]].map(([l, v, c, sub]) => (
           <div key={l} className="stat" style={{ padding: 16, "--c": c }}>
@@ -596,6 +637,18 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
         </div>
       </div>
 
+      <h2 style={{ fontWeight: 700, fontSize: 15, marginBottom: 12 }}>💵 Paiements reçus ce mois ({pays.length})</h2>
+      {pays.length === 0 ? <div className="card" style={{ padding: 22, textAlign: "center", color: "#334155", marginBottom: 22 }}>Aucun paiement ce mois</div> : (
+        <div className="card" style={{ overflow: "hidden", marginBottom: 22 }}>
+          {pays.map((p, i) => (
+            <div key={`${p.b.id}_${p.id}_${i}`} onClick={() => onQuick(p.b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: i ? "1px solid #1e1e3540" : "none", cursor: "pointer", flexWrap: "wrap" }}>
+              <div style={{ width: 60, fontSize: 12, color: "#64748b", fontWeight: 700 }}>{fmtDay(p.date)}</div>
+              <div style={{ flex: 1, minWidth: 140, fontSize: 13 }}><b>{p.b.guest}</b> <span style={{ color: "#475569" }}>· {rooms.find((r) => r.id === p.b.roomId)?.name || p.b.roomName} · séjour du {fmtDay(p.b.start)}{p.b.status === "cancelled" ? " (annulé)" : ""}</span></div>
+              <span style={{ fontSize: 12, color: "#94a3b8" }}>{p.mode}</span>
+              <b style={{ color: "#2dd4bf", minWidth: 110, textAlign: "right" }}>{money(p.amount)}</b>
+            </div>))}
+        </div>)}
+
       <h2 style={{ fontWeight: 700, fontSize: 15, marginBottom: 12 }}>Réservations du mois ({live.length})</h2>
       {live.length === 0 ? <div className="card" style={{ padding: 36, textAlign: "center", color: "#334155" }}>Aucune réservation ce mois</div> : (
         <div className="card" style={{ overflow: "hidden" }}>
@@ -607,7 +660,7 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
                 <div style={{ width: 70, fontWeight: 800, fontSize: 14 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</div>
                 <div style={{ flex: 1, minWidth: 140 }}>
                   <div style={{ fontWeight: 700, fontSize: 13 }}>{b.guest}{b.breakfast ? " 🍳" : ""}</div>
-                  <div style={{ fontSize: 12, color: "#475569" }}>{b.kind === "hour" ? `⏱ ${b.hours}h` : `🌙 ${b.nights} nuit(s)`} · {b.payMode || "—"}</div>
+                  <div style={{ fontSize: 12, color: "#475569" }}>{b.kind === "hour" ? `⏱ ${b.hours}h` : `🌙 ${b.nights} nuit(s)`} · {paymentsOf(b).length ? [...new Set(paymentsOf(b).map((p) => p.mode))].join(", ") : "—"}</div>
                 </div>
                 <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
                 <div style={{ textAlign: "right", minWidth: 120 }}>

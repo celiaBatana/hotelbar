@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, Component } from "react";
-import { dbGet, dbSet, dbListen, watchAuth, getProfile, logout, waitPending } from "./firebase";
+import { dbGet, dbSet, dbListen, watchAuth, getProfile, logout, waitPending, initStorage, onWriteError, exportAll } from "./firebase";
 import CSS from "./styles";
 import { LoginScreen, UsersModal, roleMeta } from "./Auth";
-import { PlanningView, BookingModal, DayModal, RoomsConfigModal, QuickModal, RoomSalesView, DEFAULT_SETTINGS, findConflict, nightsInMonth } from "./Rooms";
+import { PlanningView, BookingModal, DayModal, RoomsConfigModal, QuickModal, RoomSalesView, DEFAULT_SETTINGS, findConflict, nightsInMonth, payRest, paymentsInMonth } from "./Rooms";
 
 const INITIAL_CATEGORIES = [
   { id: "soft",   name: "Soft",   color: "#38bdf8", icon: "🥤" },
@@ -100,25 +100,40 @@ function Main({ me }) {
   };
 
   useEffect(() => {
-    const init = async () => {
-      const [cp,cs,cc,cr] = await Promise.all([dbGet("products"),dbGet("sales"),dbGet("categories"),dbGet("reappros")]);
-      if (cp) setProducts(cp); if (cs) setSales(cs); if (cc) setCategories(cc); if (cr) setReappros(cr);
+    let cancelled = false; let unsubs = [];
+    onWriteError((m)=>toast$(m,"err"));
+    (async () => {
+      const st = await initStorage(isAdmin);
+      if (cancelled) return;
+      if (st.migrationError) toast$("Mise à jour des données impossible : publie les nouvelles règles Firestore (voir le guide)","err");
+      let firstP; const gotP = new Promise(r=>{firstP=r;});
+      if (!st.listMode) {
+        const [cp,cs,cc,cr] = await Promise.all([dbGet("products"),dbGet("sales"),dbGet("categories"),dbGet("reappros")]);
+        if (cp) setProducts(cp); if (cs) setSales(cs); if (cc) setCategories(cc); if (cr) setReappros(cr);
+        if (canBook) { const cbk = await dbGet("bookings"); if (cbk) setBookings(cbk); }
+      } else {
+        const [cc,cr] = await Promise.all([dbGet("categories"),dbGet("reappros")]);
+        if (cc) setCategories(cc); if (cr) setReappros(cr);
+      }
       if (isAdmin) { const cj = await dbGet("journal"); if (cj) setJournal(cj); const cd = await dbGet("depenses"); if (cd) setDepenses(cd); }
-      if (canBook) { const [crm,crs,cbk] = await Promise.all([dbGet("rooms"),dbGet("roomSettings"),dbGet("bookings")]); if (crm) setRooms(crm); if (crs) setRoomSettings({...DEFAULT_SETTINGS,...crs}); if (cbk) setBookings(cbk); }
-      setLoaded(true);
-    };
-    init();
-    const u1=dbListen("products", v=>setProducts(v));
-    const u2=dbListen("sales",    v=>setSales(v));
-    const u3=dbListen("categories",v=>setCategories(v));
-    const u4=dbListen("reappros", v=>setReappros(v));
-    const u5=isAdmin?dbListen("journal",v=>setJournal(v)):()=>{};
-    const u6=isAdmin?dbListen("depenses",v=>setDepenses(v)):()=>{};
-    const noop=()=>{};
-    const u7=canBook?dbListen("rooms",v=>setRooms(v)):noop;
-    const u8=canBook?dbListen("roomSettings",v=>setRoomSettings({...DEFAULT_SETTINGS,...v})):noop;
-    const u9=canBook?dbListen("bookings",v=>setBookings(v)):noop;
-    return ()=>{ u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); };
+      if (canBook) { const [crm,crs] = await Promise.all([dbGet("rooms"),dbGet("roomSettings")]); if (crm) setRooms(crm); if (crs) setRoomSettings({...DEFAULT_SETTINGS,...crs}); }
+      if (cancelled) return;
+      const noop=()=>{};
+      unsubs = [
+        dbListen("products", v=>{setProducts(v); firstP();}),
+        dbListen("sales",    v=>setSales(v)),
+        dbListen("categories",v=>setCategories(v)),
+        dbListen("reappros", v=>setReappros(v)),
+        isAdmin?dbListen("journal",v=>setJournal(v)):noop,
+        isAdmin?dbListen("depenses",v=>setDepenses(v)):noop,
+        canBook?dbListen("rooms",v=>setRooms(v)):noop,
+        canBook?dbListen("roomSettings",v=>setRoomSettings({...DEFAULT_SETTINGS,...v})):noop,
+        canBook?dbListen("bookings",v=>setBookings(v)):noop,
+      ];
+      if (st.listMode) await Promise.race([gotP,new Promise(r=>setTimeout(r,4000))]);
+      if (!cancelled) setLoaded(true);
+    })();
+    return ()=>{ cancelled=true; unsubs.forEach(u=>u()); };
   }, []);
 
   const saveP = async (v) => { setProducts(v);   await dbSet("products",v); };
@@ -135,7 +150,7 @@ function Main({ me }) {
     const saleDate = sellDate ? new Date(sellDate).toISOString() : new Date().toISOString();
     const promoPrice = sellPromo&&+sellPromo>0&&+sellPromo<p.price ? +sellPromo : null;
     const unitPrice = promoPrice || p.price;
-    const ns = {id:Date.now(),productId:p.id,productName:p.name,qty:sellQty,amount:unitPrice*sellQty,promo:promoPrice,date:saleDate,by:me.name||me.email};
+    const ns = {id:Date.now(),productId:p.id,productName:p.name,qty:sellQty,amount:unitPrice*sellQty,promo:promoPrice,date:saleDate,by:me.name||me.email,uid:me.uid};
     await Promise.all([saveP(upP),saveS([...latS,ns])]);
     const rem=p.stock-sellQty;
     if (rem<=p.minStock) toast$(`⚠️ Stock bas : ${p.name} (${rem} restants)`,"warn");
@@ -257,15 +272,33 @@ function Main({ me }) {
       const c = findConflict(lat,{...cur,...patch});
       if (c) { toast$(`Chambre déjà prise par ${c.guest} sur ces dates`,"err"); return; }
     }
+    if (typeof patch==="function") patch = patch(cur, me.name||me.email);
     const nb = lat.map(x=>x.id===id?{...x,...patch,updatedBy:me.name||me.email}:x);
     setBookings(nb); await dbSet("bookings",nb);
     logAction("Réservation",`${label} — ${cur.guest}`);
     const restLeft = Math.max(0,(cur.total||0)-(patch.paid??cur.paid??0));
-    if (patch.status==="done" && restLeft>0) toast$(`🏁 ${label} — reste ${fmtEur(restLeft)}`,"warn",()=>handleQuickPatch(id,{paid:cur.total},`${cur.roomName} : solde encaissé`),"💰 Encaisser");
+    if (patch.status==="done" && restLeft>0) toast$(`🏁 ${label} — reste ${fmtEur(restLeft)}`,"warn",()=>handleQuickPatch(id,(c,w)=>payRest(c,w),`${cur.roomName} : solde encaissé`),"💰 Encaisser");
     else toast$(`✓ ${label}`);
     if (patch.status) setQuickModal(null);
   };
-  const handleQuickPay = (b) => handleQuickPatch(b.id,{paid:b.total},`${rooms.find(r=>r.id===b.roomId)?.name||b.roomName} : solde encaissé`);
+  // ── Sauvegarde complète (admin) ──
+  const [lastBackup,setLastBackup]=useState(()=>{try{return localStorage.getItem("hb_lastBackup")||"";}catch{return "";}});
+  const handleBackup = async () => {
+    try {
+      toast$("Préparation de la sauvegarde…","warn");
+      const data = await exportAll();
+      const blob = new Blob([JSON.stringify({app:"hotelbar",exportedAt:new Date().toISOString(),by:me.name||me.email,data},null,1)],{type:"application/json"});
+      const url = URL.createObjectURL(blob); const el = document.createElement("a");
+      el.href = url; el.download = `hotelbar-sauvegarde-${new Date().toISOString().slice(0,10)}.json`;
+      document.body.appendChild(el); el.click(); el.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+      const now = new Date().toISOString();
+      try{localStorage.setItem("hb_lastBackup",now);}catch{}
+      setLastBackup(now); logAction("Sauvegarde exportée",`${data.products?.length||0} produits, ${data.sales?.length||0} ventes, ${data.bookings?.length||0} réservations`);
+      toast$("Sauvegarde téléchargée ✓");
+    } catch(e) { console.error(e); toast$("Sauvegarde impossible","err"); }
+  };
+  const backupAge = lastBackup ? Math.floor((Date.now()-new Date(lastBackup).getTime())/86400000) : null;
+  const handleQuickPay = (b) => handleQuickPatch(b.id,(c,w)=>payRest(c,w),`${rooms.find(r=>r.id===b.roomId)?.name||b.roomName} : solde encaissé`);
   const handleAdvance = (b) => {
     const next = {reserved:"in",in:"done"}[b.status];
     if (!next) { toast$("Réservation déjà terminée","warn"); return; }
@@ -292,7 +325,7 @@ function Main({ me }) {
       const p = latest.find(x=>x.id===p0.id);
       if (!p||p.stock<1) { toast$("Stock épuisé !","err"); return; }
       const latS = await dbGet("sales")||sales;
-      const sale = {id:Date.now(),productId:p.id,productName:p.name,qty:1,amount:p.price,promo:null,date:new Date().toISOString(),by:me.name||me.email};
+      const sale = {id:Date.now(),productId:p.id,productName:p.name,qty:1,amount:p.price,promo:null,date:new Date().toISOString(),by:me.name||me.email,uid:me.uid};
       await Promise.all([saveP(latest.map(x=>x.id===p.id?{...x,stock:x.stock-1,sold:x.sold+1}:x)),saveS([...latS,sale])]);
       const rem = p.stock-1;
       toast$(rem<=p.minStock?`⚠️ ${p.name} vendu — stock bas (${rem})`:`✓ 1× ${p.name} — ${fmtEur(p.price)}`, rem<=p.minStock?"warn":"ok", ()=>undoSale(sale));
@@ -401,7 +434,7 @@ function Main({ me }) {
       if (sellQ>0) newSales.push({id:Date.now()+p.id,productId:p.id,productName:p.name,qty:sellQ,
         amount:(parseFloat(edits.promo)>0?parseFloat(edits.promo):p.price)*sellQ,
         promo:parseFloat(edits.promo)>0?parseFloat(edits.promo):null,
-        date:useDate,by:me.name||me.email});
+        date:useDate,by:me.name||me.email,uid:me.uid});
       if (restQ>0) newReappros.push({id:Date.now()+p.id+1,productId:p.id,productName:p.name,qty:restQ,cost:parseFloat(edits.cost)>=0&&edits.cost!==""&&edits.cost!=null?parseFloat(edits.cost):(buyP>0?restQ*buyP:null),date:useDate,by:me.name||me.email});
       if (newBuy!=null&&newBuy!==(p.buyPrice||0)) buyChanges.push(`${p.name} : ${p.buyPrice||0} → ${newBuy}`);
       return {...p,stock:p.stock-sellQ+restQ,sold:p.sold+sellQ,...(newBuy!=null?{buyPrice:newBuy}:{})};
@@ -441,8 +474,8 @@ function Main({ me }) {
   const monthDepTotal  = monthDepManual+monthRestock;
   const monthRoomBook  = bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(dashMonth));
   const monthRoomBilled= monthRoomBook.reduce((s,b)=>s+(b.total||0),0);
-  const monthRoomCA    = monthRoomBook.reduce((s,b)=>s+(b.paid||0),0); // encaissé
-  const monthRoomRest  = Math.max(0,monthRoomBilled-monthRoomCA);
+  const monthRoomCA    = paymentsInMonth(bookings,dashMonth).reduce((s,p)=>s+(+p.amount||0),0); // encaissé pendant le mois (date de paiement)
+  const monthRoomRest  = Math.max(0,monthRoomBook.reduce((s,b)=>s+Math.max(0,(b.total||0)-(b.paid||0)),0));
   const monthProfit    = monthCA+monthRoomCA-monthDepTotal;
   const monthTotalCA   = monthCA+monthRoomCA;
   const activeRooms    = rooms.filter(r=>r.active!==false).length;
@@ -460,7 +493,7 @@ function Main({ me }) {
   const prevMonth    = (()=>{ const [y,m]=dashMonth.split("-"); const d=new Date(+y,+m-2,1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; })();
   const prevMonthCA  = sales.filter(s=>s.date.startsWith(prevMonth)).reduce((s,x)=>s+x.amount,0);
   const caEvol       = prevMonthCA>0?Math.round(((monthCA-prevMonthCA)/prevMonthCA)*100):null;
-  const prevTotalCA    = prevMonthCA+bookings.filter(b=>b.status!=="cancelled"&&b.start.startsWith(prevMonth)).reduce((s,b)=>s+(b.paid||0),0);
+  const prevTotalCA    = prevMonthCA+paymentsInMonth(bookings,prevMonth).reduce((s,p)=>s+(+p.amount||0),0);
   const totalEvol      = prevTotalCA>0?Math.round(((monthTotalCA-prevTotalCA)/prevTotalCA)*100):null;
   // Top ventes du mois (basé sur les ventes enregistrées)
   const monthTopMap  = {};
@@ -507,6 +540,7 @@ function Main({ me }) {
             <div className="sb-hide-m" style={{height:1,background:"#1e1e35",margin:"12px 8px"}}/>
             <button className="sb-btn" onClick={()=>{setCatModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>🏷️</span>Catégories</button>
             <button className="sb-btn" onClick={()=>{setUsersModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>👥</span>Équipe</button>
+            <button className="sb-btn" onClick={()=>{handleBackup();setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>💾</span>Sauvegarde{(backupAge===null||backupAge>=7)&&<span className="nav-badge" style={{marginLeft:"auto",background:"#f59e0b",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>!</span>}</button>
           </>}
           <div className="sb-hide-m" style={{flex:1}}/>
           <div className="sb-user sb-hide-m">
@@ -555,6 +589,12 @@ function Main({ me }) {
                 </div>
               </div>
 
+              {isAdmin&&(backupAge===null||backupAge>=7)&&(
+                <div className="card" style={{padding:"12px 18px",marginBottom:16,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",border:"1px solid rgba(245,158,11,.35)",background:"rgba(245,158,11,.06)"}}>
+                  <span style={{fontSize:13,color:"#fbbf24"}}>💾 {backupAge===null?"Aucune sauvegarde faite sur cet appareil.":`Dernière sauvegarde il y a ${backupAge} jours.`}</span>
+                  <button className="btn" style={{background:"rgba(245,158,11,.15)",color:"#fbbf24",border:"1px solid rgba(245,158,11,.4)",padding:"7px 14px",fontSize:12}} onClick={handleBackup}>Sauvegarder maintenant</button>
+                </div>
+              )}
               {isAdmin&&(
                 <div className="card" style={{padding:"22px 24px",marginBottom:22,background:"linear-gradient(135deg,#1e1b4b,#16162a 60%)",border:"1px solid #312e81"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",flexWrap:"wrap",gap:12,marginBottom:16}}>

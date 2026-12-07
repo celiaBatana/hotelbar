@@ -98,3 +98,10 @@ Vercel redéploie automatiquement en 1-2 minutes.
 ## 📞 En cas de problème
 
 Reviens me voir avec le message d'erreur, je t'aide à déboguer !
+
+## Mise à jour « un document par élément » (sécurité + ventes simultanées)
+
+1. **Publie d'abord les nouvelles règles** (`firestore.rules`) dans Firestore → Rules → Publier.
+2. Déploie l'application (push GitHub → Vercel), puis **connecte-toi une première fois avec le compte admin** : la migration est automatique (produits, ventes, réservations copiés dans `hb_products`, `hb_sales`, `hb_bookings`). Les anciens documents `hotelbar/products|sales|bookings` restent intacts (copie de secours).
+3. Ensuite : un vendeur ne peut plus modifier que le stock/compteur d'un produit, et seulement annuler ses propres ventes ; la réception gère les réservations ; deux ventes simultanées ne s'écrasent plus.
+4. 💾 **Sauvegarde** (menu admin) : télécharge un fichier JSON avec toutes les données. À faire régulièrement.

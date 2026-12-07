@@ -170,11 +170,33 @@ service cloud.firestore {
 
     // Données du bar : lecture pour tout compte HôtelBar.
     // Écriture : admin = tout ; vendeur/réception = ventes + stocks (via vente) ; réception = + réservations.
+    // Anciens documents « tableaux » : admin seulement pour les petites données.
+    // (products / sales / bookings restent écrivables comme avant tant que la migration n'est pas faite.)
     match /hotelbar/{docId} {
       allow read: if hbProfile();
       allow write: if hbAdmin()
-        || (hbProfile() && docId in ['products', 'sales'])
-        || (hbProfile() && hbRole() == 'reception' && docId == 'bookings');
+        || (hbProfile() && docId in ['products', 'sales'] && !exists(/databases/$(database)/documents/hotelbar_meta/migration))
+        || (hbProfile() && hbRole() == 'reception' && docId == 'bookings' && !exists(/databases/$(database)/documents/hotelbar_meta/migration));
+    }
+    // Un document par produit : le vendeur ne peut modifier QUE le stock et le compteur de ventes.
+    match /hb_products/{id} {
+      allow read: if hbProfile();
+      allow create, delete: if hbAdmin();
+      allow update: if hbAdmin()
+        || (hbProfile() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'sold']));
+    }
+    // Un document par vente : tout le monde peut enregistrer ; seul l'admin modifie ; un vendeur n'annule que ses propres ventes.
+    match /hb_sales/{id} {
+      allow read: if hbProfile();
+      allow create: if hbProfile();
+      allow update: if hbAdmin();
+      allow delete: if hbAdmin() || (hbProfile() && resource.data.uid == request.auth.uid);
+    }
+    // Un document par réservation : réception + admin ; suppression admin seulement.
+    match /hb_bookings/{id} {
+      allow read: if hbProfile();
+      allow create, update: if hbAdmin() || (hbProfile() && hbRole() == 'reception');
+      allow delete: if hbAdmin();
     }
     match /hotelbar_users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || hbAdmin());
@@ -186,6 +208,7 @@ service cloud.firestore {
     match /hotelbar_meta/{docId} {
       allow read: if true;
       allow create: if signedIn() && docId == 'setup' && !exists(/databases/$(database)/documents/hotelbar_meta/setup);
+      allow create, update: if hbAdmin() && docId == 'migration';
     }
   }
 }
