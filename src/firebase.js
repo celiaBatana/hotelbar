@@ -159,7 +159,7 @@ export function dbListen(name, cb) {
 
 /** Sauvegarde complète (admin) : toutes les données du bar + chambres */
 export async function exportAll() {
-  const names = ["products", "sales", "categories", "reappros", "journal", "depenses", "rooms", "roomSettings", "bookings"];
+  const names = ["products", "sales", "categories", "reappros", "journal", "depenses", "pertes", "rooms", "roomSettings", "bookings"];
   const out = {};
   for (const n of names) {
     if (listMode && LISTS[n]) {

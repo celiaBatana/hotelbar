@@ -76,6 +76,11 @@ function Main({ me }) {
   const [journal, setJournal] = useState([]);
   const [journalSearch, setJournalSearch] = useState("");
   const [depenses, setDepenses] = useState([]);
+  const [pertes, setPertes] = useState([]);
+  const [lossForm, setLossForm] = useState({productId:"",qty:"1",kind:"offert",note:""});
+  const [invCounts, setInvCounts] = useState({});
+  const [lossMonth, setLossMonth] = useState(()=>new Date().toISOString().slice(0,7));
+  const [reHorizon, setReHorizon] = useState(14);
   const nowMonth = () => { const n=new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}`; };
   const [depMonth, setDepMonth] = useState(nowMonth);
   const [depForm, setDepForm] = useState({date:new Date().toISOString().slice(0,10),label:"",amount:"",cat:"Autre"});
@@ -115,7 +120,7 @@ function Main({ me }) {
         const [cc,cr] = await Promise.all([dbGet("categories"),dbGet("reappros")]);
         if (cc) setCategories(cc); if (cr) setReappros(cr);
       }
-      if (isAdmin) { const cj = await dbGet("journal"); if (cj) setJournal(cj); const cd = await dbGet("depenses"); if (cd) setDepenses(cd); }
+      if (isAdmin) { const cj = await dbGet("journal"); if (cj) setJournal(cj); const cd = await dbGet("depenses"); if (cd) setDepenses(cd); const cpt = await dbGet("pertes"); if (cpt) setPertes(cpt); }
       if (canBook) { const [crm,crs] = await Promise.all([dbGet("rooms"),dbGet("roomSettings")]); if (crm) setRooms(crm); if (crs) setRoomSettings({...DEFAULT_SETTINGS,...crs}); }
       if (cancelled) return;
       const noop=()=>{};
@@ -126,6 +131,7 @@ function Main({ me }) {
         dbListen("reappros", v=>setReappros(v)),
         isAdmin?dbListen("journal",v=>setJournal(v)):noop,
         isAdmin?dbListen("depenses",v=>setDepenses(v)):noop,
+        isAdmin?dbListen("pertes",v=>setPertes(v)):noop,
         canBook?dbListen("rooms",v=>setRooms(v)):noop,
         canBook?dbListen("roomSettings",v=>setRoomSettings({...DEFAULT_SETTINGS,...v})):noop,
         canBook?dbListen("bookings",v=>setBookings(v)):noop,
@@ -298,6 +304,51 @@ function Main({ me }) {
     } catch(e) { console.error(e); toast$("Sauvegarde impossible","err"); }
   };
   const backupAge = lastBackup ? Math.floor((Date.now()-new Date(lastBackup).getTime())/86400000) : null;
+  // ── Offerts / cassés / pertes + inventaire (admin) ──
+  const LOSS_KINDS = {offert:{label:"🎁 Offert",color:"#818cf8"},casse:{label:"💥 Cassé",color:"#ef4444"},perte:{label:"❓ Perdu / volé",color:"#f59e0b"},inventaire:{label:"🧮 Écart d'inventaire",color:"#2dd4bf"}};
+  const handleLoss = async () => {
+    if (!isAdmin) return;
+    const qty = parseInt(lossForm.qty)||0;
+    if (!lossForm.productId||qty<1) { toast$("Choisis un article et une quantité","err"); return; }
+    const latest = await dbGet("products")||products;
+    const p = latest.find(x=>String(x.id)===String(lossForm.productId));
+    if (!p) return;
+    if (p.stock<qty) { toast$(`Stock insuffisant (${p.stock})`,"err"); return; }
+    const entry = {id:Date.now(),productId:p.id,productName:p.name,qty,kind:lossForm.kind,cost:qty*(p.buyPrice||0),value:qty*p.price,note:lossForm.note.trim(),date:new Date().toISOString(),by:me.name||me.email};
+    const latP = await dbGet("pertes")||pertes;
+    await saveP(latest.map(x=>x.id===p.id?{...x,stock:x.stock-qty}:x));
+    const np=[...latP,entry]; setPertes(np); await dbSet("pertes",np);
+    logAction(LOSS_KINDS[entry.kind].label.replace(/^\S+\s/,""),`${p.name} ×${qty}${entry.note?` — ${entry.note}`:""}`);
+    setLossForm(f=>({...f,qty:"1",note:""})); toast$(`${LOSS_KINDS[entry.kind].label} : ${qty}× ${p.name} retiré du stock`);
+  };
+  const handleDeleteLoss = async (e) => {
+    if (!isAdmin||!window.confirm("Supprimer cette ligne et remettre la quantité en stock ?")) return;
+    const latest = await dbGet("products")||products;
+    const latP = await dbGet("pertes")||pertes;
+    await saveP(latest.map(x=>x.id===e.productId?{...x,stock:x.stock+e.qty}:x));
+    const np=latP.filter(x=>x.id!==e.id); setPertes(np); await dbSet("pertes",np);
+    logAction("Perte supprimée",`${e.productName} ×${e.qty} remis en stock`); toast$("Ligne supprimée, stock rétabli","warn");
+  };
+  const handleInventoryValidate = async () => {
+    if (!isAdmin) return;
+    const latest = await dbGet("products")||products;
+    const latP = await dbGet("pertes")||pertes;
+    const date = new Date().toISOString(); const entries=[];
+    const upd = latest.map(p=>{
+      const v = invCounts[p.id]; if (v===undefined||v==="") return p;
+      const c = parseInt(v); if (isNaN(c)||c<0||c===p.stock) return p;
+      const diff = p.stock-c; // >0 manque, <0 surplus
+      entries.push({id:Date.now()+p.id,productId:p.id,productName:p.name,qty:diff,kind:"inventaire",cost:diff*(p.buyPrice||0),value:diff*p.price,note:`${p.stock} → ${c}`,date,by:me.name||me.email});
+      return {...p,stock:c};
+    });
+    if (!entries.length) { toast$("Aucun écart à enregistrer","err"); return; }
+    await saveP(upd);
+    const np=[...latP,...entries]; setPertes(np); await dbSet("pertes",np);
+    const manque=entries.filter(e=>e.qty>0).reduce((s,e)=>s+e.cost,0);
+    logAction("Inventaire validé",`${entries.length} écart(s), manque ${fmtEur(manque)}`);
+    setInvCounts({}); toast$(`Inventaire validé : ${entries.length} stock(s) corrigé(s)`);
+  };
+
   const handleQuickPay = (b) => handleQuickPatch(b.id,(c,w)=>payRest(c,w),`${rooms.find(r=>r.id===b.roomId)?.name||b.roomName} : solde encaissé`);
   const handleAdvance = (b) => {
     const next = {reserved:"in",in:"done"}[b.status];
@@ -447,6 +498,27 @@ function Main({ me }) {
   };
 
   const lowStock   = products.filter(p=>p.stock<=p.minStock);
+  // À commander : ventes moyennes/jour sur 30 jours → date de rupture estimée + quantité suggérée
+  const reorder = (()=>{
+    const nowMs=Date.now(), from=nowMs-30*86400000;
+    return products.map(p=>{
+      const ss=sales.filter(s=>s.productId===p.id&&new Date(s.date).getTime()>=from);
+      const qty30=ss.reduce((t,s)=>t+(s.qty||0),0);
+      const first=ss.length?Math.min(...ss.map(s=>new Date(s.date).getTime())):nowMs;
+      const days=Math.min(30,Math.max(7,Math.ceil((nowMs-first)/86400000)));
+      const avg=qty30/days;
+      const daysLeft=avg>0?p.stock/avg:null;
+      let sug=0;
+      if (avg>0) sug=Math.ceil(avg*reHorizon+p.minStock-p.stock);
+      else if (p.stock<=p.minStock) sug=Math.max(0,p.minStock*2-p.stock);
+      return {p,avg,daysLeft,sug:Math.max(0,sug),rupture:daysLeft!=null?new Date(nowMs+daysLeft*86400000):null};
+    }).filter(x=>x.sug>0&&(x.p.stock<=x.p.minStock||(x.daysLeft!=null&&x.daysLeft<reHorizon))).sort((x,y)=>(x.daysLeft??-1)-(y.daysLeft??-1));
+  })();
+  const reorderCost = reorder.reduce((t,x)=>t+x.sug*(x.p.buyPrice||0),0);
+  const copyReorder = async () => {
+    const txt = "À commander :\n"+reorder.map(x=>`- ${x.p.name} : ${x.sug} ${x.p.unit||""} (stock ${x.p.stock}${x.rupture?`, rupture vers le ${x.rupture.toLocaleDateString("fr-FR")}`:""})`).join("\n");
+    try { await navigator.clipboard.writeText(txt); toast$("Liste copiée ✓"); } catch { toast$("Copie impossible","err"); }
+  };
   const totalCA    = sales.reduce((s,x)=>s+x.amount,0);
   const todaySales = sales.filter(s=>new Date(s.date).toDateString()===today());
   const todayCA    = todaySales.reduce((s,x)=>s+x.amount,0);
@@ -529,7 +601,7 @@ function Main({ me }) {
             <div style={{width:38,height:38,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>🏨</div>
             <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:10,color:"#334155",letterSpacing:1}}>PRO</div></div>
           </div>
-          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"],["roomsales","💰","Ventes chambres"]]:[]),...(isAdmin?[["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
+          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"],["roomsales","💰","Ventes chambres"]]:[]),...(isAdmin?[["pertes","🧮","Inventaire & pertes"],["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
             <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>{setView(v);setMenuOpen(false);}}>
               <span className="sb-ic" style={{fontSize:16}}>{ic}</span>{lb}
               {v==="stock"&&isAdmin&&lowStock.length>0&&<span className="nav-badge" style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
@@ -773,6 +845,24 @@ function Main({ me }) {
                 </div>
                 {isAdmin&&<button className="btn" style={{background:"linear-gradient(135deg,#4f46e5,#7c3aed)",color:"#fff",padding:"11px 22px",fontSize:14,boxShadow:"0 4px 20px rgba(99,102,241,.3)"}} onClick={()=>setAddModal(true)}>+ Nouvel article</button>}
               </div>
+              {isAdmin&&reorder.length>0&&(
+                <div className="card" style={{padding:18,marginBottom:20,border:"1px solid rgba(251,146,60,.3)"}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10,marginBottom:12}}>
+                    <div style={{fontWeight:800,fontSize:14,color:"#fb923c"}}>🛒 À commander ({reorder.length}){reorderCost>0&&<span style={{color:"#64748b",fontWeight:600,fontSize:12}}> · ≈ {fmtEur(reorderCost)}</span>}</div>
+                    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+                      <span style={{fontSize:12,color:"#64748b"}}>Couvrir</span>
+                      <select className="input" value={reHorizon} onChange={e=>setReHorizon(+e.target.value)} style={{width:"auto",padding:"6px 10px",fontSize:12}}>{[7,14,30].map(d=><option key={d} value={d}>{d} jours</option>)}</select>
+                      <button className="btn" style={{background:"#1e1e35",color:"#94a3b8",border:"1px solid #2d2d45",padding:"7px 12px",fontSize:12}} onClick={copyReorder}>📋 Copier la liste</button>
+                    </div>
+                  </div>
+                  {reorder.map(x=>(
+                    <div key={x.p.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderTop:"1px solid #1e1e3540",flexWrap:"wrap"}}>
+                      <div style={{flex:1,minWidth:130}}><div style={{fontWeight:700,fontSize:14}}>{x.p.name}</div>
+                        <div style={{fontSize:11,color:"#64748b"}}>stock {x.p.stock} · {x.avg>0?`≈ ${x.avg.toFixed(1)}/jour`:"pas de ventes récentes"}{x.rupture?` · rupture vers le ${x.rupture.toLocaleDateString("fr-FR",{day:"2-digit",month:"short"})}`:""}</div></div>
+                      <b style={{color:"#fb923c",fontSize:15}}>+{x.sug}</b>
+                      <button className="btn" style={{background:"rgba(251,146,60,.12)",color:"#fb923c",border:"1px solid rgba(251,146,60,.35)",padding:"6px 12px",fontSize:12}} onClick={()=>{setRestockModal(x.p);setRestockQty(x.sug);}}>Réappro</button>
+                    </div>))}
+                </div>)}
               <div style={{display:"flex",gap:8,marginBottom:20,flexWrap:"wrap",alignItems:"center"}}>
                 <div style={{position:"relative",flexShrink:0}}>
                   <span style={{position:"absolute",left:12,top:"50%",transform:"translateY(-50%)",color:"#475569",fontSize:14,pointerEvents:"none"}}>🔍</span>
@@ -1240,6 +1330,72 @@ function Main({ me }) {
           )}
 
           {/* ══ JOURNAL ══ */}
+          {view==="pertes"&&isAdmin&&(()=>{
+            const mp = pertes.filter(e=>e.date.startsWith(lossMonth)).sort((x,y)=>y.date.localeCompare(x.date));
+            const sum=(f)=>mp.filter(f).reduce((t,e)=>t+e.cost,0);
+            const byKind=Object.keys(LOSS_KINDS).map(k=>[k,mp.filter(e=>e.kind===k).reduce((t,e)=>t+e.cost,0),mp.filter(e=>e.kind===k).reduce((t,e)=>t+e.qty,0)]);
+            const net = sum(()=>true);
+            const invRows = products.filter(p=>invCounts[p.id]!==undefined&&invCounts[p.id]!==""&&parseInt(invCounts[p.id])!==p.stock);
+            const shift=(n)=>{const [y,m]=lossMonth.split("-");const d=new Date(+y,+m-1+n,1);const nx=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;if(nx<=new Date().toISOString().slice(0,7))setLossMonth(nx);};
+            return (
+            <div className="fade-up">
+              <div style={{marginBottom:22}}>
+                <h1 style={{fontSize:26,fontWeight:800,letterSpacing:"-.5px",marginBottom:4}}>Inventaire & pertes</h1>
+                <p style={{color:"#475569",fontSize:14}}>Sors du stock ce qui est offert, cassé ou perdu, et compare ton stock réel au stock théorique.</p>
+              </div>
+
+              <div className="card" style={{padding:20,marginBottom:20}}>
+                <h3 style={{fontWeight:700,fontSize:14,marginBottom:14,color:"#818cf8"}}>🎁 Offert / cassé / perdu</h3>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:12,alignItems:"end"}}>
+                  <div style={{gridColumn:"span 2",minWidth:200}}><label className="lbl">ARTICLE</label>
+                    <select className="input" value={lossForm.productId} onChange={e=>setLossForm(f=>({...f,productId:e.target.value}))}><option value="">Choisir…</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} (stock {p.stock})</option>)}</select></div>
+                  <div><label className="lbl">QUANTITÉ</label><input className="input no-arrows" type="number" min="1" value={lossForm.qty} onChange={e=>setLossForm(f=>({...f,qty:e.target.value}))}/></div>
+                  <div><label className="lbl">TYPE</label>
+                    <select className="input" value={lossForm.kind} onChange={e=>setLossForm(f=>({...f,kind:e.target.value}))}>{["offert","casse","perte"].map(k=><option key={k} value={k}>{LOSS_KINDS[k].label}</option>)}</select></div>
+                  <div style={{gridColumn:"span 2",minWidth:200}}><label className="lbl">NOTE (optionnel)</label><input className="input" placeholder="Ex: client VIP, verre tombé…" value={lossForm.note} onChange={e=>setLossForm(f=>({...f,note:e.target.value}))}/></div>
+                  <button className="btn" style={{background:"linear-gradient(135deg,#4f46e5,#7c3aed)",color:"#fff",padding:"11px 18px",fontSize:14}} onClick={handleLoss}>Retirer du stock</button>
+                </div>
+                <p style={{fontSize:12,color:"#475569",marginTop:10}}>Ne compte pas dans le chiffre d'affaires. Le coût d'achat est déjà dans tes réappros, donc il n'est pas déduit une 2ᵉ fois du bénéfice : c'est un suivi des pertes.</p>
+              </div>
+
+              <div className="card" style={{padding:20,marginBottom:20}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10,marginBottom:14}}>
+                  <h3 style={{fontWeight:700,fontSize:14,color:"#2dd4bf"}}>🧮 Inventaire (comptage physique)</h3>
+                  <button className="btn" disabled={!invRows.length} style={{background:invRows.length?"linear-gradient(135deg,#0d9488,#2dd4bf)":"#1e1e35",color:invRows.length?"#fff":"#475569",padding:"9px 18px",fontSize:13}} onClick={handleInventoryValidate}>Valider l'inventaire{invRows.length?` (${invRows.length} écart${invRows.length>1?"s":""})`:""}</button>
+                </div>
+                <p style={{fontSize:12,color:"#475569",marginBottom:12}}>Compte ce qu'il y a vraiment en rayon et saisis-le. Laisse vide les articles que tu n'as pas comptés. À la validation, le stock est corrigé et l'écart est enregistré.</p>
+                {products.map(p=>{const v=invCounts[p.id];const c=v===undefined||v===""?null:parseInt(v);const diff=c==null||isNaN(c)?null:c-p.stock;return(
+                  <div key={p.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderTop:"1px solid #1e1e3540",flexWrap:"wrap"}}>
+                    <div style={{flex:1,minWidth:130,fontWeight:600,fontSize:14}}>{p.name}</div>
+                    <span style={{fontSize:12,color:"#64748b",width:90}}>théorique {p.stock}</span>
+                    <input className="input no-arrows" type="number" min="0" placeholder="compté" value={v??""} onChange={e=>setInvCounts(m=>({...m,[p.id]:e.target.value}))} style={{width:90,padding:"7px 10px"}}/>
+                    <span style={{width:90,fontWeight:800,fontSize:13,textAlign:"right",color:diff==null||diff===0?"#334155":diff<0?"#ef4444":"#4ade80"}}>{diff==null?"":diff===0?"✓ OK":(diff>0?"+":"")+diff}</span>
+                  </div>);})}
+              </div>
+
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:14,flexWrap:"wrap"}}>
+                <button className="btn" style={{background:"#1e1e35",color:"#94a3b8",border:"1px solid #2d2d45",width:32,height:32,fontSize:16,padding:0}} onClick={()=>shift(-1)}>‹</button>
+                <div style={{background:"#16162a",border:"1px solid #2d2d45",borderRadius:10,padding:"7px 16px",fontWeight:700,fontSize:14,minWidth:140,textAlign:"center"}}>{MOIS[(+lossMonth.split("-")[1])-1]} {lossMonth.split("-")[0]}</div>
+                <button className="btn" style={{background:"#1e1e35",color:"#94a3b8",border:"1px solid #2d2d45",width:32,height:32,fontSize:16,padding:0}} onClick={()=>shift(1)}>›</button>
+              </div>
+              <div className="kpi-grid" style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:18}}>
+                {[["Pertes nettes (achat)",fmtEur(net),net>0?"#ef4444":"#4ade80"],...byKind.filter(([k])=>k!=="inventaire").map(([k,c,q])=>[LOSS_KINDS[k].label,`${q} u. · ${fmtEur(c)}`,LOSS_KINDS[k].color]),["🧮 Écarts d'inventaire",fmtEur(byKind.find(x=>x[0]==="inventaire")[1]),"#2dd4bf"]].slice(0,4).map(([l,v,c])=>(
+                  <div key={l} className="stat" style={{padding:16,"--c":c}}><div style={{fontSize:10,color:"#334155",fontWeight:700,letterSpacing:1,marginBottom:8}}>{l.toUpperCase()}</div><div style={{fontSize:17,fontWeight:800,color:c}}>{v}</div></div>))}
+              </div>
+              {mp.length===0?<div className="card" style={{padding:30,textAlign:"center",color:"#334155"}}>Rien ce mois-ci</div>:(
+                <div className="card" style={{overflow:"hidden"}}>
+                  {mp.map((e,i)=>(
+                    <div key={e.id} style={{display:"flex",gap:10,alignItems:"center",padding:"11px 16px",borderTop:i?"1px solid #1e1e3540":"none",flexWrap:"wrap"}}>
+                      <span style={{width:50,fontSize:12,color:"#64748b"}}>{new Date(e.date).toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"})}</span>
+                      <span className="pill" style={{background:`${LOSS_KINDS[e.kind].color}20`,color:LOSS_KINDS[e.kind].color}}>{LOSS_KINDS[e.kind].label}</span>
+                      <div style={{flex:1,minWidth:130}}><b style={{fontSize:13}}>{e.productName}</b> <span style={{color:"#64748b",fontSize:12}}>×{e.qty}{e.note?` · ${e.note}`:""}</span></div>
+                      <span style={{fontSize:12,color:"#475569"}}>{e.by}</span>
+                      <b style={{color:e.cost>0?"#ef4444":"#4ade80",minWidth:90,textAlign:"right",fontSize:13}}>{e.cost>0?"−":"+"}{fmtEur(Math.abs(e.cost))}</b>
+                      <button className="icon-btn" title="Supprimer et remettre en stock" style={{color:"#ef4444"}} onClick={()=>handleDeleteLoss(e)}>✕</button>
+                    </div>))}
+                </div>)}
+            </div>);})()}
+
           {view==="journal"&&isAdmin&&(
             <div className="fade-up">
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24,flexWrap:"wrap",gap:12}}>

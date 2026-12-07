@@ -76,6 +76,7 @@ const CW = 84, LW = 150, RH = 64;
 export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onNew, onEdit, onDay, onAdvance, onPay, onDelete, canDelete }) {
   const N = 14;
   const [start, setStart] = useState(() => addDays(todayStr(), -1));
+  const [q, setQ] = useState("");
   const days = Array.from({ length: N }, (_, i) => addDays(start, i));
   const active = rooms.filter((r) => r.active !== false);
   const today = todayStr();
@@ -117,6 +118,52 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
               <div style={{ fontSize: 22, fontWeight: 800, color: c }}>{v}</div>
             </div>
           ))}
+        </div>
+
+        {/* Aujourd'hui : arrivées / départs / en séjour */}
+        {(arrivals.length > 0 || departures.length > 0) && (
+          <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+            {[["🛎 Arrivées du jour", arrivals, "#818cf8", "start"], ["🧳 Départs du jour", departures, "#fb923c", "end"]].map(([title, list, col, k]) => list.length > 0 && (
+              <div key={title} style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: col, marginBottom: 6 }}>{title.toUpperCase()}</div>
+                {list.sort((a, b) => a[k].localeCompare(b[k])).map((b) => {
+                  const rest = Math.max(0, (b.total || 0) - (b.paid || 0)), st = STATUS[b.status] || STATUS.reserved;
+                  return (
+                    <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 4px", borderTop: "1px solid #1e1e3540", cursor: "pointer", flexWrap: "wrap" }}>
+                      <b style={{ width: 48, fontSize: 13, color: col }}>{hhmm(b[k])}</b>
+                      <b style={{ width: 64, fontSize: 13 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</b>
+                      <span style={{ flex: 1, minWidth: 110, fontSize: 13 }}>{b.guest}{b.phone ? <span style={{ color: "#475569" }}> · {b.phone}</span> : null}</span>
+                      <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
+                      <span style={{ fontSize: 12, color: rest > 0 ? "#fb923c" : "#4ade80", minWidth: 90, textAlign: "right" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</span>
+                      {rest > 0 && b.status !== "cancelled" && <button className="btn" onClick={(e) => { e.stopPropagation(); onPay(b); }} style={{ background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1px solid rgba(74,222,128,.35)", padding: "5px 10px", fontSize: 12 }}>💰</button>}
+                    </div>);
+                })}
+              </div>))}
+          </div>)}
+
+        {/* Recherche client */}
+        <div style={{ marginBottom: 14 }}>
+          <input className="input" placeholder="🔍 Chercher un client (nom, téléphone, chambre)…" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 420 }} />
+          {q.trim().length >= 2 && (() => {
+            const t = q.trim().toLowerCase(), digits = t.replace(/\D/g, "");
+            const res = bookings.filter((b) => (b.guest || "").toLowerCase().includes(t) || (b.roomName || "").toLowerCase().includes(t)
+              || (digits.length >= 3 && (b.phone || "").replace(/\D/g, "").includes(digits))).sort((a, b) => b.start.localeCompare(a.start)).slice(0, 15);
+            return (
+              <div className="card" style={{ marginTop: 8, overflow: "hidden" }}>
+                {res.length === 0 ? <div style={{ padding: 16, color: "#475569", fontSize: 13 }}>Aucun résultat</div> : res.map((b, i) => {
+                  const st = STATUS[b.status] || STATUS.reserved, rest = Math.max(0, (b.total || 0) - (b.paid || 0));
+                  return (
+                    <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 14px", borderTop: i ? "1px solid #1e1e3540" : "none", cursor: "pointer", flexWrap: "wrap" }}>
+                      <span style={{ width: 62, fontSize: 12, color: "#64748b", fontWeight: 700 }}>{fmtDay(b.start)}</span>
+                      <b style={{ width: 60, fontSize: 13 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</b>
+                      <span style={{ flex: 1, minWidth: 120, fontSize: 13 }}>{b.guest}{b.phone ? <span style={{ color: "#475569" }}> · {b.phone}</span> : null}</span>
+                      <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
+                      <span style={{ fontSize: 12, color: rest > 0 ? "#fb923c" : "#4ade80" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</span>
+                      <button className="btn" onClick={(e) => { e.stopPropagation(); setStart(addDays(b.start.slice(0, 10), -1)); setQ(""); }} style={{ background: "#1e1e35", color: "#818cf8", border: "1px solid #2d2d45", padding: "4px 10px", fontSize: 11 }}>📅 Voir</button>
+                    </div>);
+                })}
+              </div>);
+          })()}
         </div>
 
         {/* Navigation dates */}
