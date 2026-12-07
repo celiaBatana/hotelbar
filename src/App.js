@@ -529,7 +529,7 @@ function Main({ me }) {
             <div style={{width:38,height:38,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>🏨</div>
             <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:10,color:"#334155",letterSpacing:1}}>PRO</div></div>
           </div>
-          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"]]:[]),...(isAdmin?[["roomsales","💰","Ventes chambres"],["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
+          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"],["roomsales","💰","Ventes chambres"]]:[]),...(isAdmin?[["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
             <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>{setView(v);setMenuOpen(false);}}>
               <span className="sb-ic" style={{fontSize:16}}>{ic}</span>{lb}
               {v==="stock"&&isAdmin&&lowStock.length>0&&<span className="nav-badge" style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
@@ -1176,7 +1176,7 @@ function Main({ me }) {
               onDay={(roomId,date)=>setDayModal({roomId,date})}/>
           )}
 
-          {view==="roomsales"&&isAdmin&&<RoomSalesView rooms={rooms} bookings={bookings} onQuick={openQuickBooking} toast={toast$}/>}
+          {view==="roomsales"&&canBook&&<RoomSalesView rooms={rooms} bookings={bookings} onQuick={openQuickBooking} toast={toast$}/>}
 
           {/* ══ DÉPENSES ══ */}
           {view==="depenses"&&isAdmin&&(
