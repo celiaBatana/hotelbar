@@ -231,7 +231,7 @@ function Main({ me }) {
     const nb = lat.filter(x=>x.id!==id);
     setBookings(nb); await dbSet("bookings",nb);
     if (gone) logAction("Réservation supprimée",`${gone.roomName} — ${gone.guest} — ${gone.start.slice(0,10)}`);
-    setBookingModal(null); toast$("Réservation supprimée","warn");
+    setBookingModal(null); setQuickModal(null); toast$("Réservation supprimée","warn");
   };
   const handleSaveRooms = async (list, st) => {
     if (!isAdmin) return;
@@ -265,6 +265,7 @@ function Main({ me }) {
     else toast$(`✓ ${label}`);
     if (patch.status) setQuickModal(null);
   };
+  const handleQuickPay = (b) => handleQuickPatch(b.id,{paid:b.total},`${rooms.find(r=>r.id===b.roomId)?.name||b.roomName} : solde encaissé`);
   const handleAdvance = (b) => {
     const next = {reserved:"in",in:"done"}[b.status];
     if (!next) { toast$("Réservation déjà terminée","warn"); return; }
@@ -1131,7 +1132,7 @@ function Main({ me }) {
           {/* ══ CHAMBRES ══ */}
           {view==="planning"&&canBook&&(
             <PlanningView rooms={rooms} settings={roomSettings} bookings={bookings} isAdmin={isAdmin}
-              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openQuickBooking} onAdvance={handleAdvance}
+              onConfig={()=>setRoomsModal(true)} onNew={openBooking} onEdit={openQuickBooking} onAdvance={handleAdvance} onPay={handleQuickPay} onDelete={handleDeleteBooking} canDelete={isAdmin}
               onDay={(roomId,date)=>setDayModal({roomId,date})}/>
           )}
 
@@ -1508,7 +1509,7 @@ function Main({ me }) {
       )}
 
       {roomsModal&&isAdmin&&<RoomsConfigModal rooms={rooms} settings={roomSettings} bookings={bookings} onSave={handleSaveRooms} onClose={()=>setRoomsModal(false)} toast={toast$}/>}
-      {quickModal&&canBook&&(()=>{ const qb=bookings.find(x=>x.id===quickModal); return qb?<QuickModal b={qb} rooms={rooms} onPatch={handleQuickPatch} onEdit={openEditBooking} onClose={()=>setQuickModal(null)}/>:null; })()}
+      {quickModal&&canBook&&(()=>{ const qb=bookings.find(x=>x.id===quickModal); return qb?<QuickModal b={qb} rooms={rooms} onPatch={handleQuickPatch} onEdit={openEditBooking} onClose={()=>setQuickModal(null)} onDelete={handleDeleteBooking} canDelete={isAdmin}/>:null; })()}
       {dayModal&&canBook&&<DayModal day={dayModal} rooms={rooms} bookings={bookings} onAdvance={handleAdvance} onEdit={openQuickBooking} onNew={openBooking} onClose={()=>setDayModal(null)}/>}
       {bookingModal&&canBook&&<BookingModal key={bookingModal.id||"new"} draft={bookingModal} rooms={rooms} settings={roomSettings} canDelete={isAdmin}
         onSave={handleSaveBooking} onDelete={handleDeleteBooking} onClose={()=>setBookingModal(null)} toast={toast$}/>}

@@ -53,9 +53,9 @@ export function nightsInMonth(bookings, month) {
 }
 
 /* ───────────── Planning ───────────── */
-const CW = 64, LW = 150, RH = 54;
+const CW = 84, LW = 150, RH = 64;
 
-export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onNew, onEdit, onDay, onAdvance }) {
+export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onNew, onEdit, onDay, onAdvance, onPay, onDelete, canDelete }) {
   const N = 14;
   const [start, setStart] = useState(() => addDays(todayStr(), -1));
   const days = Array.from({ length: N }, (_, i) => addDays(start, i));
@@ -161,16 +161,24 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                       const col = STATUS[b.status]?.color || "#818cf8";
                       const rest = (b.total || 0) - (b.paid || 0);
                       return (
-                        <div key={b.id} onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s) · ${rest > 0 ? "reste " + money(rest) : "payé"}`}
-                          style={{ position: "absolute", left: left + 2, width: right - left - 4, top: 5, height: RH - 10, borderRadius: 12, background: `linear-gradient(135deg,${col}55,${col}30)`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 6px 0 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, overflow: "hidden", zIndex: 2, whiteSpace: "nowrap", boxShadow: `0 4px 14px -6px ${col}` }}>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontSize: 13, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</div>
-                            <div style={{ fontSize: 10, opacity: .85, overflow: "hidden", textOverflow: "ellipsis" }}>
-                              {b.nights} nuit{b.nights > 1 ? "s" : ""}{b.breakfast ? " · 🍳" : ""}{rest <= 0 && b.total > 0 ? " · ✓ payé" : rest > 0 ? " · reste à payer" : ""}
+                        <div key={b.id} style={{ position: "absolute", left: left + 2, width: right - left - 4, top: 8, height: RH - 16, zIndex: 2 }}>
+                          <div onClick={() => onEdit(b)} title={`${b.guest} · ${b.nights} nuit(s) · ${rest > 0 ? "reste " + money(rest) : "payé"}`}
+                            style={{ position: "absolute", inset: 0, borderRadius: 12, background: `linear-gradient(135deg,${col}55,${col}30)`, border: `1.5px solid ${col}`, color: "#fff", cursor: "pointer", padding: "0 6px 0 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, overflow: "hidden", whiteSpace: "nowrap", boxShadow: `0 4px 14px -6px ${col}` }}>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ fontSize: 13, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis" }}>{b.guest}</div>
+                              <div style={{ fontSize: 10, opacity: .85, overflow: "hidden", textOverflow: "ellipsis" }}>
+                                {b.nights} nuit{b.nights > 1 ? "s" : ""}{b.breakfast ? " · 🍳" : ""}{rest <= 0 && b.total > 0 ? " · ✓ payé" : rest > 0 ? " · reste à payer" : ""}
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: 0 }}>
+                              <button onClick={(e) => { e.stopPropagation(); onAdvance(b); }} title={NEXT[b.status] ? `${STATUS[b.status].label} → passer à « ${STATUS[NEXT[b.status]].label} »` : STATUS[b.status].label}
+                                style={{ width: 26, height: 22, borderRadius: 8, border: `1.5px solid ${col}`, background: "rgba(0,0,0,.3)", color: "#fff", fontSize: 13, cursor: NEXT[b.status] ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>{ICON[b.status]}</button>
+                              {rest > 0 && right - left >= 150 && <button onClick={(e) => { e.stopPropagation(); onPay(b); }} title={`Encaisser le reste (${money(rest)})`}
+                                style={{ width: 26, height: 22, borderRadius: 8, border: "1.5px solid #4ade80", background: "rgba(74,222,128,.2)", color: "#fff", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>💰</button>}
                             </div>
                           </div>
-                          <button onClick={(e) => { e.stopPropagation(); onAdvance(b); }} title={NEXT[b.status] ? `${STATUS[b.status].label} → passer à « ${STATUS[NEXT[b.status]].label} »` : STATUS[b.status].label}
-                            style={{ flexShrink: 0, width: 30, height: 30, borderRadius: 9, border: `1.5px solid ${col}`, background: "rgba(0,0,0,.3)", color: "#fff", fontSize: 15, cursor: NEXT[b.status] ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>{ICON[b.status]}</button>
+                          {canDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(b.id); }} title="Supprimer la réservation"
+                            style={{ position: "absolute", top: -7, right: -5, width: 20, height: 20, borderRadius: "50%", border: "1.5px solid #0f0f17", background: "#ef4444", color: "#fff", fontSize: 11, fontWeight: 800, lineHeight: 1, cursor: "pointer", padding: 0, zIndex: 3 }}>✕</button>}
                         </div>
                       );
                     })}
@@ -199,6 +207,8 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
                   </div>
                   <span className="pill" style={{ background: `${st.color}20`, color: st.color }}>{st.label}</span>
                   {NEXT[b.status] && <button className="btn" onClick={(e) => { e.stopPropagation(); onAdvance(b); }} style={{ background: "#1e1e35", color: STATUS[NEXT[b.status]].color, border: `1px solid ${STATUS[NEXT[b.status]].color}60`, padding: "6px 12px", fontSize: 12 }}>→ {STATUS[NEXT[b.status]].label}</button>}
+                  {rest > 0 && b.status !== "cancelled" && <button className="btn" onClick={(e) => { e.stopPropagation(); onPay(b); }} style={{ background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1px solid rgba(74,222,128,.35)", padding: "6px 12px", fontSize: 12 }}>💰 Encaisser</button>}
+                  {canDelete && <button className="icon-btn" title="Supprimer" style={{ color: "#ef4444" }} onClick={(e) => { e.stopPropagation(); onDelete(b.id); }}>✕</button>}
                   <div style={{ textAlign: "right", minWidth: 120 }}>
                     <div style={{ fontWeight: 800, color: "#4ade80" }}>{money(b.total)}</div>
                     <div style={{ fontSize: 11, color: rest > 0 ? "#fb923c" : "#475569" }}>{rest > 0 ? `reste ${money(rest)}` : "payé ✓"}</div>
@@ -433,7 +443,7 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
 }
 
 /* ───────────── Actions rapides sur une réservation ───────────── */
-export function QuickModal({ b, rooms, onPatch, onEdit, onClose }) {
+export function QuickModal({ b, rooms, onPatch, onEdit, onClose, onDelete, canDelete }) {
   const roomName = rooms.find((r) => r.id === b.roomId)?.name || b.roomName;
   const st = STATUS[b.status] || STATUS.reserved;
   const rest = Math.max(0, (b.total || 0) - (b.paid || 0));
@@ -471,6 +481,7 @@ export function QuickModal({ b, rooms, onPatch, onEdit, onClose }) {
           <button className="btn" style={{ flex: 1, background: "#1e1e35", color: "#64748b", padding: 12, border: "1px solid #2d2d45" }} onClick={onClose}>Fermer</button>
           <button className="btn" style={{ flex: 2, background: "linear-gradient(135deg,#4f46e5,#7c3aed)", color: "#fff", padding: 12 }} onClick={() => onEdit(b)}>✏️ Modifier les détails</button>
         </div>
+        {canDelete && <button className="btn" style={{ width: "100%", marginTop: 10, background: "rgba(239,68,68,.08)", color: "#ef4444", border: "1px solid rgba(239,68,68,.25)", padding: 11, fontSize: 13 }} onClick={() => onDelete(b.id)}>🗑 Supprimer définitivement cette réservation</button>}
       </div>
     </div>
   );
