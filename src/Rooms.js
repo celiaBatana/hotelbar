@@ -1,3 +1,4 @@
+import { HOTEL_NAME } from "./brand";
 import { useState } from "react";
 
 /* ───────────── Helpers dates / prix ───────────── */
@@ -501,7 +502,7 @@ export function RoomsConfigModal({ rooms, settings, bookings, onSave, onClose, t
           <div><label className="lbl">PETIT-DÉJ (FCFA / PERS. / JOUR)</label><input className="input no-arrows" type="number" min="0" value={st.breakfastPrice} onChange={(e) => setSt({ ...st, breakfastPrice: e.target.value })} /></div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginBottom: 22 }}>
-          <div><label className="lbl">NOM DE L'HÔTEL (SUR LES REÇUS)</label><input className="input" placeholder="Ex: Hôtel Les Palmiers" value={st.hotelName || ""} onChange={(e) => setSt({ ...st, hotelName: e.target.value })} /></div>
+          <div><label className="lbl">NOM DE L'HÔTEL (SUR LES REÇUS)</label><input className="input" placeholder={HOTEL_NAME} value={st.hotelName || ""} onChange={(e) => setSt({ ...st, hotelName: e.target.value })} /></div>
           <div><label className="lbl">ADRESSE / TÉL. (SUR LES REÇUS)</label><input className="input" placeholder="Ex: Lomé · +228 90 00 00 00" value={st.hotelInfo || ""} onChange={(e) => setSt({ ...st, hotelInfo: e.target.value })} /></div>
         </div>
 
@@ -585,7 +586,7 @@ th{background:#eee;font-size:11px}td.r{width:84px;font-weight:700;background:#f6
 .o{background:#dbeafe;border-radius:3px;padding:1px 3px;margin-bottom:2px}.d{color:#c2410c;margin-bottom:2px}.h{background:#ffedd5;border-radius:3px;padding:1px 3px;margin-bottom:2px}
 .np{margin-top:14px;text-align:center}@media print{.np{display:none}}
 </style></head><body>
-<h1>${esc(settings.hotelName || "Hôtel")} — Planning des chambres</h1>
+<h1>${esc(settings.hotelName || HOTEL_NAME)} — Planning des chambres</h1>
 <div class="sub">Du ${esc(dl(days[0]))} au ${esc(dl(days[nDays - 1]))} · arrivée ${esc(settings.checkIn)} · départ ${esc(settings.checkOut)}${todo.length ? " · 🧹 À nettoyer : " + esc(todo.join(", ")) : ""}</div>
 <table><tr><th style="width:84px">Chambre</th>${days.map((d) => `<th>${esc(dl(d))}</th>`).join("")}</tr>
 ${act.map((r) => `<tr><td class="r">${esc(r.name)}</td>${days.map((d) => `<td>${cell(r, d)}</td>`).join("")}</tr>`).join("")}</table>
@@ -621,7 +622,7 @@ td{padding:8px 0;border-bottom:1px solid #ddd}td.r,th.r{text-align:right}
 .foot{margin-top:36px;font-size:12px;color:#666;text-align:center}.np{margin-top:20px;text-align:center}
 @media print{.np{display:none}body{margin:0 auto}}
 </style></head><body>
-<div class="top"><div><h1>${esc(settings.hotelName || "Hôtel")}</h1><div class="sub">${esc(settings.hotelInfo || "")}</div></div>
+<div class="top"><div><h1>${esc(settings.hotelName || HOTEL_NAME)}</h1><div class="sub">${esc(settings.hotelInfo || "")}</div></div>
 <div class="meta"><b>REÇU ${esc(no)}</b>Émis le ${new Date().toLocaleDateString("fr-FR")}</div></div>
 <div style="font-size:14px;line-height:1.7">
 <b>Client :</b> ${esc(b.guest)}${b.phone ? " — " + esc(b.phone) : ""}<br>
@@ -634,7 +635,7 @@ ${rows.map(([l, v]) => `<tr><td>${esc(l)}</td><td class="r">${esc(m(v))}</td></t
 ${pays.length ? `<table><tr><th>PAIEMENTS REÇUS</th><th>MODE</th><th class="r">MONTANT</th></tr>${pays.map((p) => `<tr><td>${esc(parseD(p.date).toLocaleDateString("fr-FR"))}</td><td>${esc(p.mode)}</td><td class="r">${esc(m(p.amount))}</td></tr>`).join("")}</table>` : ""}
 <div class="box">Total payé : <b>${esc(m(paid))}</b> &nbsp;·&nbsp; ${rest > 0 ? `Reste à payer : <b>${esc(m(rest))}</b>` : "<b>Soldé</b>"}</div>
 <div class="stamp">${rest > 0 ? "ACOMPTE" : "PAYÉ"}</div>
-<div class="foot">Merci de votre confiance${settings.hotelName ? " — " + esc(settings.hotelName) : ""}</div>
+<div class="foot">Merci de votre confiance${" — " + esc(settings.hotelName || HOTEL_NAME)}</div>
 <div class="np"><button onclick="window.print()" style="font-size:15px;padding:10px 22px">🖨 Imprimer / Enregistrer en PDF</button></div>
 <script>setTimeout(function(){window.print()},400)</script></body></html>`);
   w.document.close();

@@ -1,3 +1,4 @@
+import { HOTEL_NAME } from "./brand";
 import { useState, useEffect } from "react";
 import CSS from "./styles";
 import {
@@ -32,7 +33,7 @@ export const roleMeta = (role) => role === "admin"
 const Logo = () => (
   <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:26}}>
     <div style={{width:46,height:46,borderRadius:14,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,boxShadow:"0 6px 24px rgba(99,102,241,.35)"}}>🏨</div>
-    <div><div style={{fontWeight:800,fontSize:20,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:11,color:"var(--hb-tx4)",letterSpacing:1.5}}>PRO</div></div>
+    <div><div style={{fontWeight:800,fontSize:20,letterSpacing:"-.3px"}}>{HOTEL_NAME}</div><div style={{fontSize:11,color:"var(--hb-tx4)",letterSpacing:1.5}}>BAR & CHAMBRES</div></div>
   </div>
 );
 

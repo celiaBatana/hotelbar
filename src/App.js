@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, Component } from "react";
 import { dbGet, dbSet, dbListen, watchAuth, getProfile, logout, waitPending, initStorage, onWriteError, exportAll } from "./firebase";
 import CSS from "./styles";
+import { HOTEL_NAME } from "./brand";
 import { LoginScreen, UsersModal, roleMeta } from "./Auth";
 import { PlanningView, BookingModal, DayModal, RoomsConfigModal, QuickModal, RoomSalesView, DEFAULT_SETTINGS, findConflict, nightsInMonth, payRest, paymentsInMonth, extendPatch } from "./Rooms";
 
@@ -632,7 +633,7 @@ function Main({ me }) {
     <div style={{background:"var(--hb-bg)",minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",fontFamily:"'Plus Jakarta Sans',sans-serif",color:"#fff"}}>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
       <div style={{width:52,height:52,borderRadius:"50%",border:"3px solid var(--hb-line)",borderTopColor:"#818cf8",animation:"spin 0.9s linear infinite",marginBottom:20}}/>
-      <div style={{fontWeight:700,fontSize:17,color:"#818cf8"}}>Connexion Firebase…</div>
+      <div style={{fontWeight:700,fontSize:17,color:"#818cf8"}}>Chargement de {HOTEL_NAME}…</div>
     </div>
   );
 
@@ -649,7 +650,7 @@ function Main({ me }) {
         <aside className={"sidebar"+(menuOpen?" open":"")} style={{width:224,background:"var(--hb-bg2)",borderRight:"1px solid var(--hb-line)",padding:"24px 12px",display:"flex",flexDirection:"column",gap:4,position:"sticky",top:0,height:"100vh",flexShrink:0}}>
           <div className="sb-hide-m" style={{display:"flex",alignItems:"center",gap:12,padding:"4px 8px 24px"}}>
             <div style={{width:38,height:38,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>🏨</div>
-            <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>HôtelBar</div><div style={{fontSize:10,color:"var(--hb-tx5)",letterSpacing:1}}>PRO</div></div>
+            <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>{HOTEL_NAME}</div><div style={{fontSize:10,color:"var(--hb-tx5)",letterSpacing:1}}>BAR & CHAMBRES</div></div>
           </div>
           {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"],["roomsales","💰","Ventes chambres"]]:[]),...(isAdmin?[["pertes","🧮","Inventaire & pertes"],["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
             <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>{setView(v);setMenuOpen(false);}}>
