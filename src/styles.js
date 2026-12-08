@@ -19,6 +19,8 @@ html.light .main-area h1{background:none!important;-webkit-text-fill-color:var(-
 html.light .banner-ca{background:linear-gradient(135deg,#e0e7ff,#ffffff 60%)!important;border-color:#c7d2fe!important}
 html.light .bk-bar{color:var(--hb-tx)!important}
 html.light .sb-btn.active,html.light .btn[style*="gradient"]{color:#fff!important}
+.sb-user{position:sticky;bottom:-24px;background:var(--hb-bg2);padding:10px 0 24px;margin-bottom:-24px;border-top:1px solid var(--hb-line);z-index:2}
+.sidebar::-webkit-scrollbar{width:0}
 *{box-sizing:border-box;margin:0;padding:0}
 ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--hb-bg)}::-webkit-scrollbar-thumb{background:var(--hb-line2);border-radius:4px}
 .btn{cursor:pointer;border:none;font-family:inherit;font-weight:600;border-radius:10px;transition:all .18s;display:inline-flex;align-items:center;justify-content:center;gap:6px}

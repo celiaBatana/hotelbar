@@ -647,7 +647,7 @@ function Main({ me }) {
       {menuOpen&&<div className="drawer-bg" onClick={()=>setMenuOpen(false)}/>}
       <div className="app-shell" style={{display:"flex",minHeight:"100vh"}}>
         {/* ── Sidebar ── */}
-        <aside className={"sidebar"+(menuOpen?" open":"")} style={{width:224,background:"var(--hb-bg2)",borderRight:"1px solid var(--hb-line)",padding:"24px 12px",display:"flex",flexDirection:"column",gap:4,position:"sticky",top:0,height:"100vh",flexShrink:0}}>
+        <aside className={"sidebar"+(menuOpen?" open":"")} style={{width:224,background:"var(--hb-bg2)",borderRight:"1px solid var(--hb-line)",padding:"24px 12px",display:"flex",flexDirection:"column",gap:4,position:"sticky",top:0,height:"100vh",overflowY:"auto",flexShrink:0}}>
           <div className="sb-hide-m" style={{display:"flex",alignItems:"center",gap:12,padding:"4px 8px 24px"}}>
             <div style={{width:38,height:38,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>🏨</div>
             <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>{HOTEL_NAME}</div><div style={{fontSize:10,color:"var(--hb-tx5)",letterSpacing:1}}>BAR & CHAMBRES</div></div>
