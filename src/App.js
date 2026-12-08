@@ -83,6 +83,9 @@ function Main({ me }) {
   const [lossMonth, setLossMonth] = useState(()=>new Date().toISOString().slice(0,7));
   const [reHorizon, setReHorizon] = useState(14);
   const [theme, setTheme] = useState(()=>{try{return localStorage.getItem("hb_theme")==="light"?"light":"dark";}catch{return "dark";}});
+  const [navOpen, setNavOpen] = useState(()=>{try{return JSON.parse(localStorage.getItem("hb_nav")||"{}");}catch{return {};}});
+  const navIsOpen = (id) => id==="tools" ? navOpen.tools===true : navOpen[id]!==false;
+  const toggleNav = (id) => setNavOpen(s=>{const n={...s,[id]:!navIsOpen(id)};try{localStorage.setItem("hb_nav",JSON.stringify(n));}catch{}return n;});
   const [online, setOnline] = useState(typeof navigator==="undefined"||navigator.onLine!==false);
   useEffect(()=>{
     document.documentElement.classList.toggle("light",theme==="light");
@@ -366,6 +369,13 @@ function Main({ me }) {
     setInvCounts({}); toast$(`Inventaire validé : ${entries.length} stock(s) corrigé(s)`);
   };
 
+  const NAV_GROUPS = [
+    {id:"main",items:[["dashboard","📊","Dashboard"]]},
+    {id:"bar",label:"BAR",items:[["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(isAdmin?[["pertes","🧮","Inventaire & pertes"]]:[])]},
+    ...(canBook?[{id:"rooms",label:"CHAMBRES",items:[["planning","🛏️","Planning"],["roomsales","💰","Ventes chambres"]]}]:[]),
+    ...(isAdmin?[{id:"gest",label:"GESTION",items:[["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]}]:[]),
+  ];
+  const multiGroups = NAV_GROUPS.length>2;
   const handleMarkClean = async (ids, roomName) => {
     if (!canBook) return;
     const lat = await dbGet("bookings")||bookings;
@@ -652,22 +662,31 @@ function Main({ me }) {
             <div style={{width:38,height:38,borderRadius:12,background:"linear-gradient(135deg,#4f46e5,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>🏨</div>
             <div><div style={{fontWeight:800,fontSize:15,letterSpacing:"-.3px"}}>{HOTEL_NAME}</div><div style={{fontSize:10,color:"var(--hb-tx5)",letterSpacing:1}}>BAR & CHAMBRES</div></div>
           </div>
-          {[["dashboard","📊","Dashboard"],["stock","📦",isAdmin?"Stocks":"Vendre"],["tableau","📋","Tableau"],["ventes","📜","Historique"],["top","🏆","Classement"],...(canBook?[["planning","🛏️","Chambres"],["roomsales","💰","Ventes chambres"]]:[]),...(isAdmin?[["pertes","🧮","Inventaire & pertes"],["depenses","💸","Dépenses"],["journal","🗒️","Journal"]]:[])].map(([v,ic,lb])=>(
-            <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>{setView(v);setMenuOpen(false);}}>
-              <span className="sb-ic" style={{fontSize:16}}>{ic}</span>{lb}
-              {v==="stock"&&isAdmin&&lowStock.length>0&&<span className="nav-badge" style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
-              {v==="tableau"&&Object.values(tableEdits).some(e=>(parseInt(e.sell)||0)>0||(parseInt(e.restock)||0)>0)&&<span className="nav-badge" style={{marginLeft:"auto",background:"#818cf8",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>●</span>}
-            </button>
-          ))}
-          {isAdmin&&<>
-            <div className="sb-hide-m" style={{height:1,background:"var(--hb-line)",margin:"12px 8px"}}/>
-            <button className="sb-btn" onClick={()=>{setCatModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>🏷️</span>Catégories</button>
-            <button className="sb-btn" onClick={()=>{setUsersModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>👥</span>Équipe</button>
-            <button className="sb-btn" onClick={()=>{restoreRef.current&&restoreRef.current.click();setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>♻️</span>Restaurer</button>
-            <input ref={restoreRef} type="file" accept=".json,application/json" style={{display:"none"}} onChange={handleRestoreFile}/>
-            <button className="sb-btn" onClick={()=>{handleBackup();setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>💾</span>Sauvegarde{(backupAge===null||backupAge>=7)&&<span className="nav-badge" style={{marginLeft:"auto",background:"#f59e0b",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>!</span>}</button>
-          </>}
-          <button className="sb-btn" onClick={()=>setTheme(t=>t==="light"?"dark":"light")}><span className="sb-ic" style={{fontSize:16}}>{theme==="light"?"🌙":"☀️"}</span>{theme==="light"?"Mode sombre":"Mode clair"}</button>
+          {NAV_GROUPS.map(g=>{
+            const show = g.id==="main"||!g.label||navIsOpen(g.id)||g.items.some(([v])=>v===view);
+            return (
+              <div key={g.id} style={{display:"flex",flexDirection:"column",gap:2}}>
+                {g.label&&multiGroups&&<button className="nav-group" onClick={()=>toggleNav(g.id)}><span>{g.label}</span><span style={{fontSize:10,transform:show?"rotate(90deg)":"none",transition:"transform .15s"}}>▶</span></button>}
+                {show&&g.items.map(([v,ic,lb])=>(
+                  <button key={v} className={`sb-btn${view===v?" active":""}`} onClick={()=>{setView(v);setMenuOpen(false);}}>
+                    <span className="sb-ic" style={{fontSize:16}}>{ic}</span>{lb}
+                    {v==="stock"&&isAdmin&&lowStock.length>0&&<span className="nav-badge" style={{marginLeft:"auto",background:"#ef4444",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>{lowStock.length}</span>}
+                    {v==="tableau"&&Object.values(tableEdits).some(e=>(parseInt(e.sell)||0)>0||(parseInt(e.restock)||0)>0)&&<span className="nav-badge" style={{marginLeft:"auto",background:"#818cf8",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>●</span>}
+                  </button>))}
+              </div>);
+          })}
+          {isAdmin&&(
+            <div style={{display:"flex",flexDirection:"column",gap:2}}>
+              <button className="nav-group" onClick={()=>toggleNav("tools")}><span>OUTILS</span><span style={{display:"flex",alignItems:"center",gap:6}}>{(backupAge===null||backupAge>=7)&&!navIsOpen("tools")&&<span style={{background:"#f59e0b",color:"#fff",borderRadius:20,padding:"0 7px",fontSize:10,fontWeight:800}}>!</span>}<span style={{fontSize:10,transform:navIsOpen("tools")?"rotate(90deg)":"none",transition:"transform .15s"}}>▶</span></span></button>
+              {navIsOpen("tools")&&<>
+                <button className="sb-btn" onClick={()=>{setCatModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>🏷️</span>Catégories</button>
+                <button className="sb-btn" onClick={()=>{setUsersModal(true);setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>👥</span>Équipe</button>
+                <button className="sb-btn" onClick={()=>{handleBackup();setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>💾</span>Sauvegarde{(backupAge===null||backupAge>=7)&&<span className="nav-badge" style={{marginLeft:"auto",background:"#f59e0b",color:"#fff",borderRadius:20,padding:"1px 8px",fontSize:11,fontWeight:800}}>!</span>}</button>
+                <button className="sb-btn" onClick={()=>{restoreRef.current&&restoreRef.current.click();setMenuOpen(false);}}><span className="sb-ic" style={{fontSize:16}}>♻️</span>Restaurer</button>
+              </>}
+              <input ref={restoreRef} type="file" accept=".json,application/json" style={{display:"none"}} onChange={handleRestoreFile}/>
+            </div>)}
+          <button className="sb-btn only-m" onClick={()=>setTheme(t=>t==="light"?"dark":"light")}><span className="sb-ic" style={{fontSize:16}}>{theme==="light"?"🌙":"☀️"}</span>{theme==="light"?"Mode sombre":"Mode clair"}</button>
           <div className="sb-hide-m" style={{flex:1}}/>
           <div className="sb-user sb-hide-m">
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
@@ -676,6 +695,7 @@ function Main({ me }) {
                 <div style={{fontSize:13,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{me.name||me.email}</div>
                 <span className="role-pill" style={{background:roleMeta(me.role).bg,color:roleMeta(me.role).fg}}>{roleMeta(me.role).label}</span>
               </div>
+              <button className="btn" title={theme==="light"?"Mode sombre":"Mode clair"} onClick={()=>setTheme(t=>t==="light"?"dark":"light")} style={{marginLeft:"auto",background:"var(--hb-line)",border:"1px solid var(--hb-line2)",width:30,height:30,padding:0,fontSize:14}}>{theme==="light"?"🌙":"☀️"}</button>
             </div>
             <button className="btn" onClick={logout} style={{width:"100%",background:"var(--hb-line)",color:"var(--hb-tx2)",border:"1px solid var(--hb-line2)",padding:"8px 0",fontSize:12}}>↩ Déconnexion</button>
           </div>

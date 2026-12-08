@@ -21,6 +21,8 @@ html.light .bk-bar{color:var(--hb-tx)!important}
 html.light .sb-btn.active,html.light .btn[style*="gradient"]{color:#fff!important}
 .sb-user{position:sticky;bottom:-24px;background:var(--hb-bg2);padding:10px 0 24px;margin-bottom:-24px;border-top:1px solid var(--hb-line);z-index:2}
 .sidebar::-webkit-scrollbar{width:0}
+.nav-group{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:none;cursor:pointer;font-family:inherit;font-size:10px;font-weight:800;letter-spacing:1.5px;color:var(--hb-tx5);padding:14px 16px 4px;text-align:left}
+.nav-group:hover{color:var(--hb-tx2)}
 *{box-sizing:border-box;margin:0;padding:0}
 ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--hb-bg)}::-webkit-scrollbar-thumb{background:var(--hb-line2);border-radius:4px}
 .btn{cursor:pointer;border:none;font-family:inherit;font-weight:600;border-radius:10px;transition:all .18s;display:inline-flex;align-items:center;justify-content:center;gap:6px}
@@ -94,5 +96,6 @@ button:focus-visible,.input:focus-visible,.tbl-in:focus-visible{outline:2px soli
 .modal-bg>.card{box-shadow:0 30px 80px -20px rgba(0,0,0,.9),0 0 0 1px rgba(129,140,248,.12)}
 .main-area h1{background:linear-gradient(90deg,#fff,#a5b4fc);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .pl-cell:hover{background:rgba(129,140,248,.1)!important}
+@media(min-width:861px){.sb-btn{padding:9px 14px}}
 `;
 export default CSS;
