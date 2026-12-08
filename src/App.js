@@ -515,6 +515,18 @@ function Main({ me }) {
     if (!isAdmin) return;
     if (!editSaleModal) return;
     const latS = await dbGet("sales")||sales;
+    const newQty = parseInt(editSaleModal.qty)||0;
+    if (newQty<1) { toast$("Quantité invalide","err"); return; }
+    const old = latS.find(x=>x.id===editSaleModal.id);
+    const delta = old ? newQty-old.qty : 0; // >0 : on vend plus → le stock baisse
+    if (delta!==0) {
+      const latP = await dbGet("products")||products;
+      const p = latP.find(x=>x.id===old.productId);
+      if (p) {
+        if (delta>0 && p.stock<delta) { toast$(`Stock insuffisant (${p.stock})`,"err"); return; }
+        await saveP(latP.map(x=>x.id===p.id?{...x,stock:x.stock-delta,sold:Math.max(0,(x.sold||0)+delta)}:x));
+      }
+    }
     const updated = latS.map(s=>s.id===editSaleModal.id
       ? {...s, qty:+editSaleModal.qty, amount:+editSaleModal.qty*(editSaleModal.price||s.amount/s.qty), date:editSaleModal.date?new Date(editSaleModal.date).toISOString():s.date}
       : s);
@@ -522,6 +534,20 @@ function Main({ me }) {
     const os=latS.find(x=>x.id===editSaleModal.id);
     if (os) logAction("Vente modifiée",`${os.productName} — qté ${os.qty} → ${+editSaleModal.qty}, date ${os.date.slice(0,10)} → ${editSaleModal.date||os.date.slice(0,10)}`);
     setEditSaleModal(null); toast$("Vente modifiée !");
+  };
+
+  const handleDeleteSale = async (sale) => {
+    if (!isAdmin) return;
+    if (!window.confirm(`Supprimer cette vente (${sale.productName} ×${sale.qty}) et remettre ${sale.qty} en stock ?`)) return;
+    const latest = await dbGet("products")||products;
+    const latS   = await dbGet("sales")||sales;
+    if (!latS.some(x=>x.id===sale.id)) { setEditSaleModal(null); return; }
+    await Promise.all([
+      saveP(latest.map(x=>x.id===sale.productId?{...x,stock:x.stock+sale.qty,sold:Math.max(0,(x.sold||0)-sale.qty)}:x)),
+      saveS(latS.filter(x=>x.id!==sale.id)),
+    ]);
+    logAction("Vente supprimée",`${sale.productName} ×${sale.qty} (${fmtEur(sale.amount)}) — stock rétabli`);
+    setEditSaleModal(null); toast$("Vente supprimée, stock rétabli","warn");
   };
 
   const handleTableValidate = async () => {
@@ -1811,6 +1837,8 @@ function Main({ me }) {
               <button className="btn" style={{flex:1,background:"var(--hb-line)",color:"#64748b",padding:13,border:"1px solid var(--hb-line2)"}} onClick={()=>setEditSaleModal(null)}>Annuler</button>
               <button className="btn" style={{flex:2,background:"linear-gradient(135deg,#38bdf8,#818cf8)",color:"#fff",padding:13,fontSize:15}} onClick={handleEditSale}>✓ Enregistrer</button>
             </div>
+            <button className="btn" style={{width:"100%",marginTop:10,background:"rgba(239,68,68,.08)",color:"#ef4444",border:"1px solid rgba(239,68,68,.25)",padding:11,fontSize:13}} onClick={()=>handleDeleteSale(editSaleModal)}>🗑 Supprimer cette vente (remet en stock)</button>
+            <p style={{fontSize:11,color:"var(--hb-tx4)",marginTop:10}}>Changer la quantité ajuste aussi le stock.</p>
           </div>
         </div>
       )}
