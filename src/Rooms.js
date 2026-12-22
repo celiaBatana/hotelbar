@@ -1,5 +1,5 @@
 import { HOTEL_NAME } from "./brand";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 /* ───────────── Helpers dates / prix ───────────── */
 export const pad = (n) => String(n).padStart(2, "0");
@@ -33,10 +33,17 @@ export const sumPayments = (arr) => arr.reduce((s, p) => s + (+p.amount || 0), 0
 export const paymentsInMonth = (bookings, month) =>
   bookings.flatMap((b) => paymentsOf(b).filter((p) => String(p.date).startsWith(month)).map((p) => ({ ...p, b })));
 /** Patch « encaisser le reste » */
+/** Date d'encaissement par défaut : début du séjour si on est avant, fin du séjour si on est après, sinon aujourd'hui */
+export const defaultPayDate = (start, end) => {
+  const t = todayStr(), sd = String(start || "").slice(0, 10), ed = String(end || "").slice(0, 10);
+  if (sd && t < sd) return sd;
+  if (ed && t > ed) return ed;
+  return t;
+};
 export const payRest = (cur, who) => {
   const rest = Math.max(0, (cur.total || 0) - (cur.paid || 0));
   if (rest <= 0) return {};
-  const pays = [...paymentsOf(cur), { id: Date.now(), date: todayStr(), amount: rest, mode: cur.payMode || "Espèces", by: who || "" }];
+  const pays = [...paymentsOf(cur), { id: Date.now(), date: defaultPayDate(cur.start, cur.end), amount: rest, mode: cur.payMode || "Espèces", by: who || "" }];
   return { payments: pays, paid: sumPayments(pays) };
 };
 const money = (n) => Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " FCFA";
@@ -78,6 +85,7 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
   const N = 14;
   const [start, setStart] = useState(() => addDays(todayStr(), -1));
   const [q, setQ] = useState("");
+  const [showUnpaid, setShowUnpaid] = useState(true);
   const days = Array.from({ length: N }, (_, i) => addDays(start, i));
   const active = rooms.filter((r) => r.active !== false);
   const today = todayStr();
@@ -87,6 +95,9 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
 
   const inHouse = live.filter((b) => b.kind === "night" ? b.start <= now && now < b.end : b.start <= now && now < b.end);
   const toClean = cleaningPending(bookings, rooms, today, now);
+  const unpaid = bookings.filter((b) => b.status !== "cancelled" && (b.total || 0) - (b.paid || 0) > 0).sort((a, b) => a.start.localeCompare(b.start));
+  const unpaidTotal = unpaid.reduce((s, b) => s + (b.total - (b.paid || 0)), 0);
+  const overdueN = unpaid.filter((b) => b.end.slice(0, 10) < today).length;
   const arrivals = live.filter((b) => b.start.slice(0, 10) === today);
   const departures = live.filter((b) => b.kind === "night" && b.end.slice(0, 10) === today);
   const listRows = bookings
@@ -123,6 +134,30 @@ export function PlanningView({ rooms, settings, bookings, isAdmin, onConfig, onN
             </div>
           ))}
         </div>
+
+        {/* Restes à payer */}
+        {unpaid.length > 0 && (
+          <div className="card" style={{ padding: "12px 16px", marginBottom: 16, border: "1px solid rgba(251,146,60,.35)" }}>
+            <div onClick={() => setShowUnpaid((v) => !v)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", gap: 10, flexWrap: "wrap" }}>
+              <b style={{ color: "#fb923c", fontSize: 13 }}>💸 Restes à payer ({unpaid.length}) · {money(unpaidTotal)}{overdueN > 0 && <span style={{ color: "#ef4444" }}> · {overdueN} séjour{overdueN > 1 ? "s" : ""} terminé{overdueN > 1 ? "s" : ""} non soldé{overdueN > 1 ? "s" : ""}</span>}</b>
+              <span style={{ fontSize: 11, color: "var(--hb-tx4)" }}>{showUnpaid ? "▲ masquer" : "▼ afficher"}</span>
+            </div>
+            {showUnpaid && (
+              <div style={{ marginTop: 8, maxHeight: 300, overflowY: "auto" }}>
+                {unpaid.map((b) => {
+                  const rest = Math.max(0, (b.total || 0) - (b.paid || 0)), over = b.end.slice(0, 10) < today;
+                  return (
+                    <div key={b.id} onClick={() => onEdit(b)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid var(--hb-line)", cursor: "pointer", flexWrap: "wrap" }}>
+                      <span style={{ width: 128, fontSize: 12, color: "var(--hb-tx4)", fontWeight: 700 }}>{fmtDay(b.start)} → {fmtDay(b.end)}</span>
+                      <b style={{ width: 54, fontSize: 13 }}>{rooms.find((r) => r.id === b.roomId)?.name || b.roomName}</b>
+                      <span style={{ flex: 1, minWidth: 110, fontSize: 13 }}>{b.guest}{b.phone ? <span style={{ color: "var(--hb-tx4)" }}> · {b.phone}</span> : null}</span>
+                      {over && <span className="pill" style={{ background: "rgba(239,68,68,.15)", color: "#ef4444" }}>terminé</span>}
+                      <b style={{ color: "#fb923c", minWidth: 110, textAlign: "right", fontSize: 13 }}>{money(rest)}</b>
+                      <button className="btn" onClick={(e) => { e.stopPropagation(); onPay(b); }} style={{ background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1px solid rgba(74,222,128,.35)", padding: "5px 10px", fontSize: 12 }}>💰 Encaisser</button>
+                    </div>);
+                })}
+              </div>)}
+          </div>)}
 
         {/* Ménage */}
         {toClean.length > 0 && (
@@ -355,7 +390,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
   }));
   const [busy, setBusy] = useState(false);
   const [pays, setPays] = useState(() => paymentsOf(draft));
-  const [np, setNp] = useState({ amount: "", mode: draft.payMode || "Espèces", date: (draft.date && draft.date < todayStr()) ? draft.date : todayStr() });
+  const [np, setNp] = useState({ amount: "", mode: draft.payMode || "Espèces", date: defaultPayDate(draft.start, draft.end) });
   const [npTouched, setNpTouched] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const room = rooms.find((r) => r.id === f.roomId);
@@ -365,6 +400,10 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
   const allPays = [...pays, ...pendingPay];
   const paid = sumPayments(allPays);
   const t = f.date ? buildTimes(f, settings) : null;
+  useEffect(() => {
+    if (!npTouched && t) setNp((x) => ({ ...x, date: defaultPayDate(t.start, t.end) }));
+    // eslint-disable-next-line
+  }, [t && t.start, t && t.end, npTouched]);
   const L = (txt) => <label className="lbl">{txt}</label>;
 
   const save = async () => {
@@ -407,7 +446,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>{L(f.kind === "night" ? "ARRIVÉE (DATE)" : "DATE")}<input className="input" type="date" value={f.date} onChange={(e) => { set("date", e.target.value); if (!npTouched) setNp((x) => ({ ...x, date: e.target.value < todayStr() ? e.target.value : todayStr() })); }} /></div>
+            <div>{L(f.kind === "night" ? "ARRIVÉE (DATE)" : "DATE")}<input className="input" type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></div>
             {f.kind === "night"
               ? <div>{L("NOMBRE DE NUITS")}<input className="input" type="number" min="1" value={f.nights} onChange={(e) => set("nights", e.target.value)} /></div>
               : <div>{L("HEURE DE DÉBUT")}<input className="input" type="time" value={f.time} onChange={(e) => set("time", e.target.value)} /></div>}
