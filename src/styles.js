@@ -27,7 +27,7 @@ html.light .sb-btn.active,html.light .btn[style*="gradient"]{color:#fff!importan
 ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--hb-bg)}::-webkit-scrollbar-thumb{background:var(--hb-line2);border-radius:4px}
 .btn{cursor:pointer;border:none;font-family:inherit;font-weight:600;border-radius:10px;transition:all .18s;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn:hover{filter:brightness(1.12);transform:translateY(-1px)}.btn:active{transform:translateY(0);filter:brightness(.95)}
-.input{background:var(--hb-input);border:1.5px solid var(--hb-line2);border-radius:10px;color:var(--hb-tx);font-family:inherit;padding:11px 14px;width:100%;outline:none;font-size:14px;transition:border .15s}
+.input{background:var(--hb-input);border:1.5px solid var(--hb-line2);border-radius:10px;color:var(--hb-tx);font-family:inherit;padding:11px 14px;width:100%;min-width:0;box-sizing:border-box;outline:none;font-size:14px;transition:border .15s}
 .input:focus{border-color:#818cf8}select.input option{background:var(--hb-input)}
 .card{background:var(--hb-card);border:1px solid var(--hb-line);border-radius:16px}
 .pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.4px}

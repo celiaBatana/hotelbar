@@ -379,7 +379,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
     date: draft.date || todayStr(),
     time: draft.time || "15:00",
     nights: draft.nights || 1,
-    hours: draft.hours || 2,
+    hours: draft.hours || 1,
     persons: draft.persons || 1,
     breakfast: !!draft.breakfast,
     guest: draft.guest || "",
@@ -432,7 +432,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
       <div className="card m-in modal-card" style={{ padding: 30, width: 520, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
         <h2 style={{ fontWeight: 800, fontSize: 20, marginBottom: 18 }}>{f.id ? "Modifier la réservation" : "Nouvelle réservation"}</h2>
         <div style={{ display: "grid", gap: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
             <div>{L("CHAMBRE")}<select className="input" value={f.roomId} onChange={(e) => { const id = +e.target.value || e.target.value; const r2 = rooms.find((x) => x.id === id); setF((x) => ({ ...x, roomId: id, kind: x.kind === "hour" && !canHour(r2) ? "night" : x.kind })); }}>
               {active.map((r) => <option key={r.id} value={r.id}>{r.name}{r.type ? ` — ${r.type}` : ""}{canHour(r) ? "  ⏱" : ""}</option>)}</select></div>
             <div>{L("TYPE")}<div style={{ display: "flex", background: "var(--hb-card)", border: "1px solid var(--hb-line)", borderRadius: 10, padding: 3 }}>
@@ -445,7 +445,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
             {!canHour(room) && <div style={{ fontSize: 11, color: "var(--hb-tx4)", marginTop: 5 }}>⏱ À l'heure : non proposé pour cette chambre</div>}</div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
             <div>{L(f.kind === "night" ? "ARRIVÉE (DATE)" : "DATE")}<input className="input" type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></div>
             {f.kind === "night"
               ? <div>{L("NOMBRE DE NUITS")}<input className="input" type="number" min="1" value={f.nights} onChange={(e) => set("nights", e.target.value)} /></div>
@@ -464,12 +464,12 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
               🍳 Petit-déjeuner <span style={{ color: "var(--hb-tx4)", fontSize: 12 }}>({money(settings.breakfastPrice)} / pers. / jour)</span>
             </label>)}
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
             <div>{L("CLIENT")}<input className="input" value={f.guest} onChange={(e) => set("guest", e.target.value)} placeholder="Nom" /></div>
             <div>{L("TÉLÉPHONE")}<input className="input" type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="Optionnel" /></div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
             <div>{L("PRIX TOTAL (FCFA)")}<input className="input no-arrows" type="number" min="0" value={f.totalManual} onChange={(e) => set("totalManual", e.target.value)} placeholder={`${auto} (auto)`} style={{ color: f.totalManual !== "" ? "#f59e0b" : "var(--hb-tx)" }} /></div>
             <div>{L("STATUT")}<select className="input" value={f.status} onChange={(e) => set("status", e.target.value)}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
           </div>
@@ -483,7 +483,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
                 <span style={{ color: "var(--hb-tx2)", fontSize: 12 }}>{p.mode}</span>
                 <button type="button" className="icon-btn" title="Retirer ce paiement" style={{ color: "#ef4444" }} onClick={() => setPays((l) => l.filter((_, j) => j !== i))}>✕</button>
               </div>))}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginTop: 10 }}>
               <input className="input no-arrows" type="number" min="0" placeholder="Montant reçu (FCFA)" value={np.amount} onChange={(e) => setNp((x) => ({ ...x, amount: e.target.value }))} />
               <select className="input" value={np.mode} onChange={(e) => setNp((x) => ({ ...x, mode: e.target.value }))}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select>
               <input className="input" type="date" title="Date à laquelle l'argent a été reçu" value={np.date} onChange={(e) => { setNpTouched(true); setNp((x) => ({ ...x, date: e.target.value })); }} />
@@ -712,7 +712,7 @@ export function QuickModal({ b, rooms, settings, onPatch, onEdit, onClose, onDel
             {paymentsOf(b).map((p, i) => <div key={p.id || i} style={{ display: "flex", justifyContent: "space-between", padding: "2px 2px" }}><span>{fmtDay(p.date)} · {p.mode}</span><b style={{ color: "#4ade80" }}>{money(p.amount)}</b></div>)}
           </div>)}
         <label className="lbl">CHANGER LE STATUT</label>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginBottom: 12 }}>
           {acts.map(([k, lb]) => {
             const cur = b.status === k, col = STATUS[k].color;
             return <button key={k} className="btn" disabled={cur} onClick={() => onPatch(b.id, { status: k }, `${roomName} : ${STATUS[k].label.toLowerCase()}`)}
