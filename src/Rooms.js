@@ -853,11 +853,16 @@ export function RoomSalesView({ rooms, bookings, onQuick, toast }) {
       {pays.length === 0 ? <div className="card" style={{ padding: 22, textAlign: "center", color: "var(--hb-tx5)", marginBottom: 22 }}>Aucun paiement ce mois</div> : (
         <div className="card" style={{ overflow: "hidden", marginBottom: 22 }}>
           {pays.map((p, i) => (
-            <div key={`${p.b.id}_${p.id}_${i}`} onClick={() => onQuick(p.b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: i ? "1px solid color-mix(in srgb, var(--hb-line) 25%, transparent)" : "none", cursor: "pointer", flexWrap: "wrap" }}>
-              <div style={{ width: 60, fontSize: 12, color: "#64748b", fontWeight: 700 }}>{fmtDay(p.date)}</div>
-              <div style={{ flex: 1, minWidth: 140, fontSize: 13 }}><b>{p.b.guest}</b> <span style={{ color: "var(--hb-tx4)" }}>· {rooms.find((r) => r.id === p.b.roomId)?.name || p.b.roomName} · séjour du {fmtDay(p.b.start)}{p.b.status === "cancelled" ? " (annulé)" : ""}</span></div>
-              <span style={{ fontSize: 12, color: "var(--hb-tx2)" }}>{p.mode}</span>
-              <b style={{ color: "#2dd4bf", minWidth: 110, textAlign: "right" }}>{money(p.amount)}</b>
+            <div key={`${p.b.id}_${p.id}_${i}`} onClick={() => onQuick(p.b)} style={{ display: "flex", gap: 12, alignItems: "center", padding: "11px 14px", borderTop: i ? "1px solid var(--hb-line)" : "none", cursor: "pointer" }}>
+              <div style={{ width: 46, flexShrink: 0, fontSize: 12, color: "var(--hb-tx4)", fontWeight: 700, lineHeight: 1.25 }}>{fmtDay(p.date)}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.b.guest}</div>
+                <div style={{ fontSize: 11, color: "var(--hb-tx4)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{rooms.find((r) => r.id === p.b.roomId)?.name || p.b.roomName} · séjour du {fmtDay(p.b.start)}{p.b.status === "cancelled" ? " (annulé)" : ""}</div>
+              </div>
+              <div style={{ textAlign: "right", flexShrink: 0 }}>
+                <div style={{ color: "#2dd4bf", fontWeight: 800, fontSize: 14, whiteSpace: "nowrap" }}>{money(p.amount)}</div>
+                <div style={{ fontSize: 11, color: "var(--hb-tx2)" }}>{p.mode}</div>
+              </div>
             </div>))}
         </div>)}
 
