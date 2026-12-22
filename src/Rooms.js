@@ -355,7 +355,8 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
   }));
   const [busy, setBusy] = useState(false);
   const [pays, setPays] = useState(() => paymentsOf(draft));
-  const [np, setNp] = useState({ amount: "", mode: draft.payMode || "Espèces", date: todayStr() });
+  const [np, setNp] = useState({ amount: "", mode: draft.payMode || "Espèces", date: (draft.date && draft.date < todayStr()) ? draft.date : todayStr() });
+  const [npTouched, setNpTouched] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const room = rooms.find((r) => r.id === f.roomId);
   const auto = autoTotal(f, room, settings);
@@ -406,7 +407,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>{L(f.kind === "night" ? "ARRIVÉE (DATE)" : "DATE")}<input className="input" type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></div>
+            <div>{L(f.kind === "night" ? "ARRIVÉE (DATE)" : "DATE")}<input className="input" type="date" value={f.date} onChange={(e) => { set("date", e.target.value); if (!npTouched) setNp((x) => ({ ...x, date: e.target.value < todayStr() ? e.target.value : todayStr() })); }} /></div>
             {f.kind === "night"
               ? <div>{L("NOMBRE DE NUITS")}<input className="input" type="number" min="1" value={f.nights} onChange={(e) => set("nights", e.target.value)} /></div>
               : <div>{L("HEURE DE DÉBUT")}<input className="input" type="time" value={f.time} onChange={(e) => set("time", e.target.value)} /></div>}
@@ -438,7 +439,7 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
             {pays.length === 0 && <div style={{ fontSize: 12, color: "var(--hb-tx4)", padding: "2px 0 8px" }}>Aucun paiement pour l'instant</div>}
             {pays.map((p, i) => (
               <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderBottom: "1px solid color-mix(in srgb, var(--hb-line) 25%, transparent)", fontSize: 13 }}>
-                <span style={{ color: "#64748b", width: 52, flexShrink: 0 }}>{fmtDay(p.date)}</span>
+                <input type="date" className="input" title="Modifier la date de ce paiement" value={String(p.date).slice(0, 10)} onChange={(e) => e.target.value && setPays((l) => l.map((x, j) => (j === i ? { ...x, date: e.target.value, legacy: undefined } : x)))} style={{ width: 138, padding: "4px 8px", fontSize: 12, flexShrink: 0 }} />
                 <b style={{ color: "#4ade80", flex: 1 }}>{money(p.amount)}</b>
                 <span style={{ color: "var(--hb-tx2)", fontSize: 12 }}>{p.mode}</span>
                 <button type="button" className="icon-btn" title="Retirer ce paiement" style={{ color: "#ef4444" }} onClick={() => setPays((l) => l.filter((_, j) => j !== i))}>✕</button>
@@ -446,9 +447,10 @@ export function BookingModal({ draft, rooms, settings, canDelete, onSave, onDele
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
               <input className="input no-arrows" type="number" min="0" placeholder="Montant reçu (FCFA)" value={np.amount} onChange={(e) => setNp((x) => ({ ...x, amount: e.target.value }))} />
               <select className="input" value={np.mode} onChange={(e) => setNp((x) => ({ ...x, mode: e.target.value }))}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select>
-              <input className="input" type="date" value={np.date} onChange={(e) => setNp((x) => ({ ...x, date: e.target.value }))} />
+              <input className="input" type="date" title="Date à laquelle l'argent a été reçu" value={np.date} onChange={(e) => { setNpTouched(true); setNp((x) => ({ ...x, date: e.target.value })); }} />
               {total - sumPayments(pays) > 0 && <button type="button" className="btn" style={{ background: "rgba(74,222,128,.1)", color: "#4ade80", border: "1px solid rgba(74,222,128,.3)", fontSize: 12 }} onClick={() => setNp((x) => ({ ...x, amount: String(total - sumPayments(pays)) }))}>= le reste</button>}
             </div>
+            {pays.length > 0 && <button type="button" className="btn" style={{ marginTop: 8, background: "var(--hb-line)", color: "var(--hb-tx2)", border: "1px solid var(--hb-line2)", padding: "6px 10px", fontSize: 11 }} onClick={() => setPays((l) => l.map((x) => ({ ...x, date: f.date, legacy: undefined })))}>📅 Dater tous les paiements au jour d'arrivée ({fmtDay(f.date)})</button>}
             <div style={{ fontSize: 11, color: "var(--hb-tx4)", marginTop: 6 }}>Le montant saisi est enregistré avec la date choisie quand tu valides la réservation.</div>
           </div>
           <div>{L("NOTE")}<input className="input" value={f.note} onChange={(e) => set("note", e.target.value)} placeholder="Optionnel" /></div>
